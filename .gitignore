@@ -31,6 +31,9 @@ static/councillors/minutes/
 static/councillors/reports/
 static/councillors/votes_*.json
 
+# Downloaded GTFS static schedule (refreshed automatically by GTFSRefresher or `./bin/fetcher gtfs`)
+static/transit/gtfs/
+
 .playwright-cli
 /perftest
 
