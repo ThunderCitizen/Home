@@ -86,7 +86,10 @@ function pad2(n) {
     if (!updatedEl) return;
     if (!lastFeedAt) { updatedEl.style.visibility = "hidden"; return; }
     const ageMin = Math.floor((Date.now() - lastFeedAt) / 60000);
-    if (ageMin >= 2) {
+    if (ageMin >= 5) {
+      updatedEl.textContent = "NextLift feed stale (" + ageMin + "m ago)";
+      updatedEl.style.visibility = "";
+    } else if (ageMin >= 2) {
       updatedEl.textContent = "Updated " + ageMin + "m ago";
       updatedEl.style.visibility = "";
     } else {
@@ -495,6 +498,13 @@ function pad2(n) {
       })
       .catch(function () {
         consecutiveErrors++;
+        if (!hasRendered && consecutiveErrors >= 2 && rowsEl) {
+          rowsEl.innerHTML =
+            '<div class="terminal-board-empty">Thunder Bay Transit\u2019s live feed (NextLift) isn\u2019t responding \u2014 retrying\u2026</div>';
+        } else if (hasRendered && consecutiveErrors >= 3 && updatedEl) {
+          updatedEl.textContent = "NextLift feed unreachable \u2014 retrying\u2026";
+          updatedEl.style.visibility = "";
+        }
         const delay = Math.min(
           BACKOFF_MAX,
           BACKOFF_MIN * Math.pow(2, consecutiveErrors - 1),

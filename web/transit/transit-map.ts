@@ -655,16 +655,19 @@ function connectVehicleStream(): void {
       switch (data.status) {
         case "sleep":
           updateStatus("quiet", "Service ended");
+          setFeedNotice(false);
           updateRouteGrid([]);
           setStatValue("terminal-bus-count", "0");
           return;
         case "stale":
-          updateStatus("warn", "Feed stale");
+          updateStatus("warn", "Feed unavailable");
+          setFeedNotice(true, data.last_live);
           return;
         case "live":
           handleVehicleData(data as VehiclePayload);
           lastLiveAt = Date.now();
           updateStatus("live");
+          setFeedNotice(false);
           return;
       }
     } catch (err) {
@@ -713,10 +716,20 @@ function fetchVehiclesFallback(): void {
       return resp.json() as Promise<SSEPayload>;
     })
     .then(function (data) {
-      if (data.status === "stale") { updateStatus("warn", "Feed stale"); return; }
-      if (data.status === "sleep") { updateStatus("quiet", "Service ended"); return; }
+      if (data.status === "stale") {
+        updateStatus("warn", "Feed unavailable");
+        setFeedNotice(true, data.last_live);
+        return;
+      }
+      if (data.status === "sleep") {
+        updateStatus("quiet", "Service ended");
+        setFeedNotice(false);
+        return;
+      }
       handleVehicleData(data as VehiclePayload);
+      lastLiveAt = Date.now();
       updateStatus("live");
+      setFeedNotice(false);
     })
     .catch(function (err) {
       console.warn("Transit feed error:", err);
@@ -1420,6 +1433,19 @@ function updateStatus(state: StatusState, text?: string): void {
       el.className = "transit-status transit-status-warn";
       break;
   }
+}
+
+function setFeedNotice(show: boolean, lastLiveUnix?: number): void {
+  const el = document.getElementById("transit-feed-notice");
+  if (!el) return;
+  el.hidden = !show;
+  if (!show) return;
+  const textEl = document.getElementById("transit-feed-notice-text");
+  if (!textEl) return;
+  const ms = lastLiveUnix && lastLiveUnix > 0 ? lastLiveUnix * 1000 : lastLiveAt;
+  textEl.textContent = ms
+    ? "Thunder Bay Transit's live feed (NextLift) isn't responding right now (last update " + formatLiveStamp(ms) + "). Live positions will resume automatically."
+    : "Thunder Bay Transit's live feed (NextLift) isn't responding right now. Live positions will resume automatically.";
 }
 
 function escapeHtml(str: string): string {

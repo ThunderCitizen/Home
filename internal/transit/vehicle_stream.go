@@ -232,28 +232,50 @@ func (vs *VehicleStream) setSleep() {
 	vs.broadcast(sleepPayload)
 }
 
+// staleFrame builds a stale marker frame, carrying the last-live unix
+// timestamp when available so clients can show when data was last received.
+func staleFrame(lastLive int64) []byte {
+	if lastLive <= 0 {
+		return stalePayload
+	}
+	b, err := json.Marshal(struct {
+		Status   StreamStatus `json:"status"`
+		LastLive int64        `json:"last_live"`
+	}{
+		Status:   StatusStale,
+		LastLive: lastLive,
+	})
+	if err != nil {
+		return stalePayload
+	}
+	return b
+}
+
 // recordFailure increments the consecutive-failure counter and flips status
-// to stale once the threshold is crossed. Returns true if status changed.
-func (vs *VehicleStream) recordFailure() bool {
+// to stale once the threshold is crossed. Returns the stale frame and true
+// if status changed.
+func (vs *VehicleStream) recordFailure() ([]byte, bool) {
 	vs.mu.Lock()
 	vs.fails++
 	if vs.status != StatusStale && vs.fails >= staleFailThreshold {
 		vs.status = StatusStale
-		vs.current = stalePayload
+		payload := staleFrame(vs.ts)
+		vs.current = payload
+		vs.busCount = 0
 		vs.mu.Unlock()
-		return true
+		return payload, true
 	}
 	vs.mu.Unlock()
-	return false
+	return nil, false
 }
 
 func (vs *VehicleStream) poll(ctx context.Context) {
 	vehicles, feedTS, err := vs.client.FetchVehiclesWithDelay(ctx)
 	if err != nil {
 		streamLog.Error("fetch failed", "err", err)
-		if vs.recordFailure() {
+		if payload, flipped := vs.recordFailure(); flipped {
 			streamLog.Warn("upstream feed stale — notifying clients", "consecutive_fails", staleFailThreshold)
-			vs.broadcast(stalePayload)
+			vs.broadcast(payload)
 		}
 		return
 	}
@@ -279,7 +301,7 @@ func (vs *VehicleStream) poll(ctx context.Context) {
 	vs.mu.RLock()
 	same := vs.ts == tsUnix
 	vs.mu.RUnlock()
-	if same {
+	if same && !wasStale {
 		return // no new data
 	}
 
@@ -437,6 +459,14 @@ func (vs *VehicleStream) Status() StreamStatus {
 		return StatusLive
 	}
 	return vs.status
+}
+
+// LastLiveAt returns the unix timestamp of the most recent live feed frame
+// (0 if no live frame has been received yet).
+func (vs *VehicleStream) LastLiveAt() int64 {
+	vs.mu.RLock()
+	defer vs.mu.RUnlock()
+	return vs.ts
 }
 
 // RawFeed returns the latest raw protobuf from upstream.

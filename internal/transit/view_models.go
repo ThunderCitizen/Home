@@ -19,6 +19,8 @@ type LiveViewModel struct {
 	StopAlerts      map[string][]StopAlert     // stop ID → alerts (for map markers)
 	FleetSize       int                        // total unique vehicles ever seen
 	BusCount        int                        // route-assigned vehicles live now (server-rendered badge)
+	FeedStatus      StreamStatus               // initial vehicle stream status (live/stale/sleep)
+	LastLiveAt      int64                      // unix timestamp of last live vehicle frame (0 if none)
 	ClockTime       string                     // HH:MM in TZ at render — initial value, JS ticks it
 	ClockDate       string                     // "Month D" in TZ at render — initial value, JS refreshes it
 	NoServiceRoutes []string                   // route IDs with no service today

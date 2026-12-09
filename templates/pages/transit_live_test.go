@@ -24,3 +24,14 @@ func TestSegmentAlertTextLeavesOtherTextAlone(t *testing.T) {
 		t.Fatalf("segmentAlertText() = %#v, want %#v", got, want)
 	}
 }
+
+func TestFeedNoticeText(t *testing.T) {
+	gotNoTS := feedNoticeText(0)
+	if gotNoTS != "Thunder Bay Transit's live feed (NextLift) isn't responding right now. Live positions will resume automatically." {
+		t.Fatalf("feedNoticeText(0) = %q", gotNoTS)
+	}
+	gotWithTS := feedNoticeText(1765300500)
+	if gotWithTS == gotNoTS {
+		t.Fatalf("feedNoticeText(ts) should include timestamp, got %q", gotWithTS)
+	}
+}

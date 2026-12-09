@@ -10,6 +10,7 @@ export type StreamStatus = "live" | "sleep" | "stale";
 
 export interface StatusFrame {
   status: StreamStatus;
+  last_live?: number;
 }
 export type SSEPayload = (VehiclePayload & StatusFrame) | StatusFrame;
 

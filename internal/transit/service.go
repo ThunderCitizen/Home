@@ -98,6 +98,16 @@ func (s *Service) LiveBusCount() int {
 	return s.stream.LiveBusCount()
 }
 
+// FeedStatus returns the vehicle stream's current status (live/stale/sleep).
+func (s *Service) FeedStatus() StreamStatus {
+	return s.stream.Status()
+}
+
+// LastLiveAt returns the unix timestamp of the most recent live vehicle frame.
+func (s *Service) LastLiveAt() int64 {
+	return s.stream.LastLiveAt()
+}
+
 // CancelDetails reads the per-trip cancel log for [from, to] directly.
 func (s *Service) CancelDetails(ctx context.Context, from, to time.Time) ([]CancelDetail, error) {
 	return LoadCancelDetails(ctx, s.db, from, to)
