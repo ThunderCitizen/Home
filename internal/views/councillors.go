@@ -96,6 +96,7 @@ type TermVoteData struct {
 // CouncillorsViewModel contains all data for the councillors page.
 // Server-rendered for the selected term; HTMX swaps the content partial on term change.
 type CouncillorsViewModel struct {
+	Title              string
 	TermSelector       components.YearSelectorProps
 	CompensationStats  components.StatGridProps
 	CompensationTitle  string
@@ -128,10 +129,11 @@ func NewCouncillorsViewModel(termYear int, vd TermVoteData) CouncillorsViewModel
 	}
 
 	vm := CouncillorsViewModel{
+		Title: label + " Council",
 		TermSelector: components.YearSelectorProps{
-			// 2018 term data was dropped pre-launch — only the current
-			// term is supported until older terms are re-verified.
-			Years:      []int{2022},
+			// 2018 term data was dropped pre-launch — only 2022–2026 and
+			// 2026–2030 are supported until older terms are re-verified.
+			Years:      []int{2026, 2022},
 			Current:    termYear,
 			Labels:     labels,
 			AriaLabel:  "Select election term",

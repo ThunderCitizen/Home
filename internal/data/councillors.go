@@ -17,7 +17,7 @@ type CouncilTerm struct {
 }
 
 // DefaultTerm is the election year shown by default.
-const DefaultTerm = 2022
+const DefaultTerm = 2026
 
 // TermRange returns the hyphenated term key for a given election year (e.g. "2022-2026").
 func TermRange(year int) string {
@@ -49,6 +49,7 @@ func AvailableTerms() []int {
 }
 
 var electionLabels = map[int]string{
+	2026: "2026–2030",
 	2022: "2022–2026",
 	2018: "2018–2022",
 	2014: "2014–2018",
@@ -66,6 +67,134 @@ var (
 
 // CouncilByTerm maps election year -> council data.
 var CouncilByTerm = map[int]CouncilTerm{
+	2026: {
+		Mayor: models.Councillor{
+			Name:         "Moe Comuzzi",
+			Position:     "Mayor",
+			Term:         "1st term",
+			Summary:      "Lifelong Thunder Bay resident with a B.A. in Political Studies from Lakehead University. Spent over 30 years across the business, automotive, and food service sectors and more than a decade as a registered real estate broker with Royal LePage Lannon Realty. Elected mayor in October 2026 and delegated her provincial strong mayor powers back to city administration.",
+			ShortSummary: "Real estate broker and lifelong Thunder Bay resident, elected mayor in 2026.",
+			Photo:        "comuzzi.jpg",
+			Type:         models.CouncillorTypeMayor,
+		},
+		AtLarge: []models.Councillor{
+			{
+				Name:         "Mark Bentz",
+				Term:         "6th term",
+				Summary:      "Holds degrees in Physics and Education; professor at Confederation College's School of Aviation, Engineering Technology and Trades. Chaired the Waterfront Development Committee that helped attract over $100 million in investment to Prince Arthur's Landing, and previously chaired Administrative Services overseeing the city's annual budget process.",
+				ShortSummary: "Confederation College professor and six-term councillor.",
+				Photo:        "bentz.jpg",
+				Type:         models.CouncillorTypeAtLarge,
+			},
+			{
+				Name:         "Peng You",
+				Term:         "3rd term",
+				Summary:      "Moved to Thunder Bay from China in 1990. Internationally recognized Tai Chi Master who founded the Peng You International Tai Chi Academy and spearheaded the International Tai Chi Park on the waterfront. Previously served two terms on council (Neebing Ward 2014–2018 and At-Large 2018–2022) before returning as an at-large councillor in 2026.",
+				ShortSummary: "Tai Chi master returning to council for a third term.",
+				Photo:        "you.jpg",
+				Type:         models.CouncillorTypeAtLarge,
+			},
+			{
+				Name:         "Kasey Taylor Etreni",
+				Term:         "2nd term",
+				Summary:      "Retired Charge Radiation Therapist from Thunder Bay Regional Health Sciences Centre with a B.Sc. (Honours) from Western Michigan University. Served on the Board of Directors of the Ontario Association of Medical Radiation Sciences, and has sat on boards for the Thunder Bay Police Service, Age Friendly Thunder Bay, and the District Health Unit.",
+				ShortSummary: "Retired radiation therapist serving a second term at-large.",
+				Photo:        "etreni.jpg",
+				Type:         models.CouncillorTypeAtLarge,
+			},
+			{
+				Name:         "Julie Colquhoun",
+				Term:         "1st term",
+				Summary:      "Born and raised in Thunder Bay with more than 30 years in medical education focusing on accreditation, policy, assessment, and strategic planning. Also a former small business owner who operated Sonshine Sweets bakery. Elected to her first term at-large in 2026.",
+				ShortSummary: "30-year medical education professional and former small business owner.",
+				Photo:        "colquhoun.jpg",
+				Type:         models.CouncillorTypeAtLarge,
+			},
+			{
+				Name:         "Jamie Nichols",
+				Term:         "1st term",
+				Summary:      "Born and raised in Thunder Bay; founder of RNC Coffee and Thunder Bay Chamber of Commerce board member. Previously worked at both the municipal and federal levels in city planning and Indigenous land claims. Elected to his first term at-large in 2026.",
+				ShortSummary: "Founder of RNC Coffee and former municipal and federal planner.",
+				Photo:        "nichols.jpg",
+				Type:         models.CouncillorTypeAtLarge,
+			},
+		},
+		Ward: []models.Councillor{
+			{
+				Name:         "Andrew Foulds",
+				Position:     "Current River",
+				Term:         "6th term",
+				Summary:      "Honours B.Sc. from University of Toronto and B.Ed. from Queen's University; teaches Biology at Westgate Collegiate. Championed the Boulevard Lake dam rehabilitation for over 13 years, helping secure $13.2 million in federal funding.",
+				ShortSummary: "Biology teacher, six-term Current River representative.",
+				Photo:        "foulds.jpg",
+				Type:         models.CouncillorTypeWard,
+			},
+			{
+				Name:         "Albert Aiello",
+				Position:     "McIntyre",
+				Term:         "3rd term",
+				Summary:      "Spent 29 years with the Boys and Girls Club of Thunder Bay, serving as Executive Director since 2001. Created the city's first Community Hub and is a graduate of the inaugural Leadership Thunder Bay program. Advocates for practical infrastructure improvements including designated truck routes.",
+				ShortSummary: "BGC Thunder Bay Executive Director, third-term McIntyre councillor.",
+				Photo:        "aiello.jpg",
+				Type:         models.CouncillorTypeWard,
+			},
+			{
+				Name:         "Brian Hamilton",
+				Position:     "McKellar",
+				Term:         "3rd term",
+				Summary:      "Long-time small business owner in Thunder Bay's downtown core with over 20 years of experience in economic development. Past president of the Bay and Algoma Business District who helped establish Thunder Bay's first Buskers Festival. Serves on the District Social Services Administration Board.",
+				ShortSummary: "Downtown small business owner, third-term McKellar councillor.",
+				Photo:        "hamilton.jpg",
+				Type:         models.CouncillorTypeWard,
+			},
+			{
+				Name:         "Stephen Margarit",
+				Position:     "Westfort",
+				Term:         "1st term",
+				Summary:      "Westfort resident since age eight with experience across the public, private, and charitable sectors, including serving as a Constituency Assistant for a local MPP, working with senior leadership at Bombardier, and coordinating the Bombardier Labour Action Centre. Fort William Rotary executive working for a local children's charity.",
+				ShortSummary: "Former MPP constituency assistant, Bombardier coordinator, and Rotary leader.",
+				Photo:        "margarit.jpg",
+				Type:         models.CouncillorTypeWard,
+			},
+			{
+				Name:         "Greg Johnsen",
+				Position:     "Neebing",
+				Term:         "2nd term",
+				Summary:      "Holds a Master of Arts in History and teaches law, philosophy, and history at St. Patrick High School. Serves on the Board of Directors of the Thunder Bay Museum. Championed a bylaw requiring all councillors to host annual public ward meetings, taking effect in 2027.",
+				ShortSummary: "History teacher, second-term Neebing representative.",
+				Photo:        "johnsen.jpg",
+				Type:         models.CouncillorTypeWard,
+			},
+			{
+				Name:         "John Ongaro",
+				Position:     "Northwood",
+				Term:         "1st term",
+				Summary:      "Northwood resident for nearly 50 years and longtime local radio broadcaster and programming executive who covered Thunder Bay municipal politics and City Hall for more than a decade. Elected to represent Northwood Ward in 2026.",
+				ShortSummary: "Longtime Thunder Bay broadcaster and municipal affairs commentator.",
+				Photo:        "ongaro.jpg",
+				Type:         models.CouncillorTypeWard,
+			},
+			{
+				Name:         "Jamie Scrimger",
+				Position:     "Red River",
+				Term:         "1st term",
+				Summary:      "Red River Ward resident since 2009 with a Master of Arts in Disaster and Emergency Management and more than 15 years in emergency management, evacuation planning, and policy development with provincial, federal, and First Nation governments. Previously held leadership roles with the First Nations Emergency Response Association.",
+				ShortSummary: "Emergency management professional with M.A. in Disaster and Emergency Management.",
+				Photo:        "scrimger.jpg",
+				Type:         models.CouncillorTypeWard,
+			},
+		},
+		Stats: models.CouncilStats{
+			MayorSalary:        "$100,941",
+			CouncillorSalary:   "$33,183",
+			TotalAnnual:        "$500,000",
+			SalaryIncreaseNote: "2026 rates",
+			TermLength:         "4 years",
+			CurrentTerm:        "2026–2030",
+			NextElection:       "October 2030",
+			Source:             models.SourceRef{URL: "https://www.thunderbay.ca/city-hall/city-council/meet-your-city-council/", AsOf: "November 2026"},
+		},
+	},
 	2022: {
 		Mayor: models.Councillor{
 			Name:         "Ken Boshcoff",

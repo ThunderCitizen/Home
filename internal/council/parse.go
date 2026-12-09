@@ -646,6 +646,14 @@ func cleanName(s string) string {
 // canonicalNames is the whitelist of full councillor names across all terms.
 // cleanName rejects any name not in this set or in knownNames.
 var canonicalNames = map[string]bool{
+	// 2026-2030
+	"Moe Comuzzi":         true,
+	"Julie Colquhoun":     true,
+	"Kasey Taylor Etreni": true,
+	"Jamie Nichols":       true,
+	"Stephen Margarit":    true,
+	"John Ongaro":         true,
+	"Jamie Scrimger":      true,
 	// 2022-2026
 	"Ken Boshcoff":       true,
 	"Rajni Agarwal":      true,
@@ -678,6 +686,19 @@ var canonicalNames = map[string]bool{
 
 // knownNames maps initial-format and variant names to canonical full names.
 var knownNames = map[string]string{
+	// 2026-2030 term
+	"M. Comuzzi":                    "Moe Comuzzi",
+	"Maureen Comuzzi":               "Moe Comuzzi",
+	"Maureen (Moe) Comuzzi":         "Moe Comuzzi",
+	"J. Colquhoun":                  "Julie Colquhoun",
+	"Julie-Ann Colquhoun":           "Julie Colquhoun",
+	"Julie-Ann Elizabeth Colquhoun": "Julie Colquhoun",
+	"K. Taylor Etreni":              "Kasey Taylor Etreni",
+	"J. Nichols":                    "Jamie Nichols",
+	"S. Margarit":                   "Stephen Margarit",
+	"J. Ongaro":                     "John Ongaro",
+	"J. Scrimger":                   "Jamie Scrimger",
+
 	// 2022-2026 term
 	"K. Boshcoff":       "Ken Boshcoff",
 	"R. Agarwal":        "Rajni Agarwal",

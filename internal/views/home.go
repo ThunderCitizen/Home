@@ -92,7 +92,7 @@ func NewHomeViewModel(recentMeetings []council.MeetingSummary) HomeViewModel {
 		Hero: components.HeroProps{
 			Title:    "Thunder Citizen",
 			Lead:     "Thunder\u00a0Bay's public data, in one\u00a0place.",
-			Subtitle: "Transit, council, elections, and the budget — made clear.",
+			Subtitle: "Transit, council, and the budget — made clear.",
 		},
 		QuickLinks: []components.LinkedCardProps{
 			{

@@ -95,7 +95,7 @@ templ Councillors(vm views.CouncillorsViewModel) {
 templ CouncillorsPartial(vm views.CouncillorsViewModel) {
 	<div class="councillor-sticky-area">
 		@components.YearSelector(vm.TermSelector)
-		@components.PageHeader(components.PageHeaderProps{Title: "2022–2026 Council"})
+		@components.PageHeader(components.PageHeaderProps{Title: vm.Title})
 		@components.TermPanel(components.TermPanelProps{Title: "Council Structure", HeadingLevel: 2}) {
 			<p class="compensation-lead">Thunder Bay's 13-member council: 1 mayor, 5 at-large, and 7 ward representatives.</p>
 			@components.TermMetricGrid(components.TermMetricGridProps{Cols: 3}) {

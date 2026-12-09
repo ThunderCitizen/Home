@@ -309,44 +309,38 @@ func TestElection2026RenderedStructure(t *testing.T) {
 		t.Error("ward candidate content must be present in the initial HTML, not hidden server-side")
 	}
 
-	var mainNav *html.Node
+	var mainNav, footerNav *html.Node
 	walkNodes(doc, func(n *html.Node) {
 		if n.Type == html.ElementNode && n.Data == "nav" {
-			if label, _ := nodeAttr(n, "aria-label"); label == "Main navigation" {
+			switch label, _ := nodeAttr(n, "aria-label"); label {
+			case "Main navigation":
 				mainNav = n
+			case "Footer navigation":
+				footerNav = n
 			}
 		}
 	})
 	if mainNav == nil {
 		t.Error("main navigation is missing")
 	} else {
-		featurePosition := -1
-		position := 0
-		lastElementPosition := -1
-		menuLastLink := ""
-		for child := mainNav.FirstChild; child != nil; child = child.NextSibling {
-			if child.Type != html.ElementNode {
-				continue
+		walkNodes(mainNav, func(descendant *html.Node) {
+			if descendant.Type == html.ElementNode && descendant.Data == "a" {
+				if href, _ := nodeAttr(descendant, "href"); strings.HasPrefix(href, "/election") {
+					t.Errorf("main navigation must not link to election page, found %q", href)
+				}
 			}
-			lastElementPosition = position
-			if child.Data == "a" && hasClass(child, "nav-election-feature") {
-				featurePosition = position
+		})
+	}
+	if footerNav == nil {
+		t.Error("footer navigation is missing")
+	} else {
+		walkNodes(footerNav, func(descendant *html.Node) {
+			if descendant.Type == html.ElementNode && descendant.Data == "a" {
+				if href, _ := nodeAttr(descendant, "href"); strings.HasPrefix(href, "/election") {
+					t.Errorf("footer navigation must not link to election page, found %q", href)
+				}
 			}
-			if child.Data == "ul" && hasClass(child, "nav-links") {
-				walkNodes(child, func(descendant *html.Node) {
-					if descendant.Type == html.ElementNode && descendant.Data == "a" {
-						menuLastLink = nodeText(descendant)
-					}
-				})
-			}
-			position++
-		}
-		if featurePosition < 0 || featurePosition != lastElementPosition {
-			t.Errorf("desktop Election link position = %d, last navigation position = %d; Election must be rightmost", featurePosition, lastElementPosition)
-		}
-		if menuLastLink != "Election" {
-			t.Errorf("last mobile menu link = %q, want Election", menuLastLink)
-		}
+		})
 	}
 	for _, required := range []string{
 		"Explore the 2026 ballot",

@@ -104,7 +104,6 @@ func (h *Handlers) Home(w http.ResponseWriter, r *http.Request) {
 
 	store := newCouncilStore(h.db)
 	recent, _, err := store.ListMeetingSummaries(r.Context(), council.MeetingFilter{
-		Term:  "2022-2026",
 		Limit: 3,
 	})
 	if err != nil {
@@ -247,9 +246,9 @@ func (h *Handlers) Councillors(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Fetch vote data only for current term (older terms not yet verified)
+	// Fetch vote data for verified terms (2022-2026 onward)
 	var vd views.TermVoteData
-	if termYear == data.DefaultTerm {
+	if termYear >= 2022 {
 		term := data.TermRange(termYear)
 		vs, err := store.CouncillorVoteStatsAll(ctx, term)
 		if err != nil {
@@ -299,10 +298,23 @@ func (h *Handlers) NotFound(w http.ResponseWriter, r *http.Request) {
 func (h *Handlers) Council(w http.ResponseWriter, r *http.Request) {
 	store := newCouncilStore(h.db)
 
-	term := "2022-2026"
-	// 2018-2022 term was dropped; only the current term is supported.
-	if t := r.URL.Query().Get("term"); t == "2022" {
+	term := "2026-2030"
+	explicitTerm := false
+	switch r.URL.Query().Get("term") {
+	case "2026":
+		term = "2026-2030"
+		explicitTerm = true
+	case "2022":
 		term = "2022-2026"
+		explicitTerm = true
+	}
+
+	// Before the first 2026-2030 minutes post, default /minutes to 2022-2026
+	// unless the user explicitly selected 2026-2030.
+	if !explicitTerm {
+		if n, _, _, err := store.MotionStats(r.Context(), term); err == nil && n == 0 {
+			term = "2022-2026"
+		}
 	}
 
 	filter := council.MeetingFilter{

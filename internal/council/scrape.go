@@ -175,9 +175,14 @@ func TermForDate(date string) string {
 		return ""
 	}
 	// 2022-2026 term inaugurated ~Nov 15, 2022
-	cutoff := time.Date(2022, 11, 15, 0, 0, 0, 0, time.UTC)
-	if t.Before(cutoff) {
+	cutoff2022 := time.Date(2022, 11, 15, 0, 0, 0, 0, time.UTC)
+	if t.Before(cutoff2022) {
 		return ""
+	}
+	// 2026-2030 term begins Nov 15, 2026 (inauguration Nov 30, 2026)
+	cutoff2026 := time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC)
+	if !t.Before(cutoff2026) {
+		return "2026-2030"
 	}
 	return "2022-2026"
 }

@@ -37,6 +37,8 @@ const collectedNow = "" // sentinel — plugins call time.Now() in Extract
 var (
 	termStart2022 = time.Date(2022, 11, 15, 0, 0, 0, 0, time.UTC)
 	termEnd2022   = time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
+	termStart2026 = time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC)
+	termEnd2026   = time.Date(2030, 11, 14, 0, 0, 0, 0, time.UTC)
 	fy2026Start   = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	fy2026End     = time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
 	fy2027End     = time.Date(2027, 12, 31, 0, 0, 0, 0, time.UTC)
@@ -64,9 +66,9 @@ func (CouncillorsPlugin) Extract(ctx context.Context, pool *pgxpool.Pool, outDir
 	}
 	return []Dataset{{
 		File: file, Plugin: "councillors", Table: "councillors",
-		SourceURL:   "https://thunderbay.ca/en/city-hall/mayor-and-council-profiles.aspx",
-		SourceDoc:   "https://thunderbay.ca/en/city-hall/mayor-and-council-profiles.aspx",
-		Description: "Councillor biographies 2010-2026",
+		SourceURL:   "https://www.thunderbay.ca/city-hall/city-council/meet-your-city-council/",
+		SourceDoc:   "https://www.thunderbay.ca/city-hall/city-council/meet-your-city-council/",
+		Description: "Councillor biographies 2010-2030",
 		Collected:   time.Now().UTC(), License: "public-record", Processor: "hand-curated",
 		Rows: rows, SHA256: sha,
 		PackID: "councillors-global", UnitKind: UnitGlobal,

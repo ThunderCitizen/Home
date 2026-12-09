@@ -153,7 +153,7 @@ func ExportVotes(ctx context.Context, opts VotesFetchOptions, pool *pgxpool.Pool
 	}
 	store := NewStore(pool)
 
-	terms := []string{"2022-2026"}
+	terms := []string{"2022-2026", "2026-2030"}
 	if opts.Term != 0 {
 		terms = []string{fmt.Sprintf("%d-%d", opts.Term, opts.Term+4)}
 	}

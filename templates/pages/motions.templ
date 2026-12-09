@@ -80,11 +80,11 @@ templ Council(vm views.CouncilViewModel) {
 		OGImage:     "/static/og/minutes.png",
 	}) {
 		@components.YearSelector(components.YearSelectorProps{
-			Years:     []int{2022},
+			Years:     []int{2026, 2022},
 			Current:   vm.Filter.TermYear,
 			BaseURL:   "/minutes",
 			ParamName: "term",
-			Labels:    map[int]string{2022: "2022–2026"},
+			Labels:    map[int]string{2022: "2022–2026", 2026: "2026–2030"},
 			AriaLabel: "Select council term",
 		})
 		@components.PageHeader(components.PageHeaderProps{Title: "Minutes"})
