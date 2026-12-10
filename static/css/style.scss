@@ -15,6 +15,7 @@
 @use "budget";
 @use "transit";
 @use "council" as council;
+@use "businesses" as businesses;
 @use "election";
 @use "pages";
 @use "mascot"; // TEMP — remove once mascot is integrated into real pages
@@ -1698,6 +1699,7 @@ h3.vote-matrix-card-label {
   .badge       { @include badge-light-hue(#fbbf24); }
   .badge-muted { @include badge-light-hue(#93a1a1); }
   @include council.badge-light-overrides-council;
+  @include businesses.badge-light-overrides-businesses;
   // /data admin page status pills
   .badge-status-ok    { @include badge-light-hue(#4ade80); }
   .badge-status-info  { @include badge-light-hue(#60a5fa); }
@@ -1741,6 +1743,7 @@ h3.vote-matrix-card-label {
   .badge       { @include badge-dark-hue(#fbbf24); }
   .badge-muted { @include badge-dark-hue(#9ca3af); }
   @include council.badge-dark-overrides-council;
+  @include businesses.badge-dark-overrides-businesses;
   // /data admin page status pills
   .badge-status-ok    { @include badge-dark-hue(#4ade80); }
   .badge-status-info  { @include badge-dark-hue(#60a5fa); }

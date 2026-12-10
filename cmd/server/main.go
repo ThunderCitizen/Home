@@ -351,6 +351,7 @@ func registerPageRoutes(r chi.Router, h *handlers.Handlers) {
 		r.Get("/minutes/{id}", h.CouncilMeeting)
 		r.Get("/motions", h.Motions)
 		r.Get("/about", h.About)
+		r.Get("/businesses", h.Businesses)
 		r.Get("/data", h.DataPacks)
 		r.Get("/👻/clerk-9f3a4b", h.Mascot)
 	})

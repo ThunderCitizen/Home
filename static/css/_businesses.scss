@@ -1,0 +1,592 @@
+// ==========================================================================
+// BUSINESS DIRECTORY (/businesses)
+// ==========================================================================
+
+@use "mixins" as *;
+@use "placeholders" as *;
+
+// Symmetric badge hues — wired into both badge-light-overrides and
+// badge-dark-overrides in style.scss so pills look crisp in Solarized & Dark.
+@mixin badge-light-overrides-businesses {
+  .biz-badge-ward   { @include badge-light-hue(#60a5fa); }
+  .biz-badge-nbhd   { @include badge-light-hue(#93a1a1); }
+  .biz-badge-rcip   { @include badge-light-hue(#14b8a6); }
+  .biz-badge-lmia   { @include badge-light-hue(#818cf8); }
+  .biz-badge-source { @include badge-light-hue(#4ade80); }
+  .biz-badge-web    { @include badge-light-hue(#22d3ee); }
+}
+
+@mixin badge-dark-overrides-businesses {
+  .biz-badge-ward   { @include badge-dark-hue(#60a5fa); }
+  .biz-badge-nbhd   { @include badge-dark-hue(#9ca3af); }
+  .biz-badge-rcip   { @include badge-dark-hue(#2dd4bf); }
+  .biz-badge-lmia   { @include badge-dark-hue(#a5b4fc); }
+  .biz-badge-source { @include badge-dark-hue(#4ade80); }
+  .biz-badge-web    { @include badge-dark-hue(#22d3ee); }
+}
+
+// Panel header — page-scoped grid layout on top of shared .terminal-map-header chrome.
+// Scoped under #biz-directory so control sizing beats Pico's `#main input/select/button` specificity.
+#biz-directory.biz-panel > .terminal-map-header {
+  display: grid;
+  grid-template-columns: auto minmax(180px, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+
+  .biz-search-group {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .biz-search-input {
+    @extend %term-control;
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+    height: 28px;
+    min-height: 28px;
+    margin: 0;
+    padding: 0 var(--space-2);
+    font-size: var(--text-2xs);
+    line-height: 1;
+    justify-content: flex-start;
+    background: var(--term-bg);
+    color: var(--term-fg-bright);
+    border: 1px solid var(--term-border);
+    font-weight: var(--weight-normal);
+
+    &::placeholder {
+      color: var(--term-fg-dim);
+    }
+
+    &:focus {
+      border-color: var(--accent);
+      box-shadow: none;
+      outline: none;
+    }
+  }
+
+  .biz-reset-btn {
+    @extend %term-control;
+    @extend %no-tap-flash;
+    flex-shrink: 0;
+    width: auto;
+    height: 28px;
+    min-height: 28px;
+    margin: 0;
+    padding: 0 var(--space-2);
+    font-size: var(--text-2xs);
+    background: var(--term-bg);
+    color: var(--term-fg);
+    border: 1px solid var(--term-border);
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+
+    &:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+  }
+
+  .biz-count {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    color: var(--term-fg-dim);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+
+    strong {
+      color: var(--term-accent);
+    }
+  }
+
+  @media (max-width: 560px) {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "title count"
+      "search search";
+
+    > .terminal-map-title { grid-area: title; }
+    > .biz-search-group   { grid-area: search; }
+    > .biz-count          { grid-area: count; justify-self: end; }
+  }
+}
+
+.biz-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+
+  @media (max-width: 560px) {
+    justify-content: stretch;
+
+    .biz-toggle-bar,
+    .selector-bar-btns {
+      width: 100%;
+    }
+
+    .selector-bar-btn {
+      flex: 1 1 0;
+    }
+  }
+}
+
+// Secondary stylized terminal dropdown strip — clearly bounded between header & explorer.
+#biz-directory .biz-filter-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  padding: 0.4rem 0.75rem;
+  background: var(--term-bg);
+  border-bottom: 1px solid var(--term-border);
+
+  @media (max-width: 760px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+#biz-directory .biz-dd {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+#biz-directory .biz-dd-label {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--term-fg);
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: 9ch;
+}
+
+#biz-directory .biz-dd-trigger {
+  @extend %term-control;
+  @extend %no-tap-flash;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 26px;
+  min-height: 26px;
+  margin: 0;
+  padding: 0 var(--space-2);
+  justify-content: space-between;
+  gap: var(--space-2);
+  background: var(--term-bg-deep);
+  color: var(--term-fg-bright);
+  border: 1px solid var(--term-border);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semi);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+
+  &:hover,
+  &[aria-expanded="true"] {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  &.has-value {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, var(--term-bg-deep));
+  }
+}
+
+#biz-directory .biz-dd-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+#biz-directory .biz-dd-chevron {
+  flex-shrink: 0;
+  opacity: 0.8;
+  transition: transform 0.15s ease;
+}
+
+#biz-directory .biz-dd-trigger[aria-expanded="true"] .biz-dd-chevron {
+  transform: rotate(180deg);
+}
+
+#biz-directory .biz-dd-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 1200;
+  background: var(--term-bg);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 3px;
+  animation: biz-dd-in 0.14s ease;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+@keyframes biz-dd-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+#biz-directory .biz-dd-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--term-fg-bright);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-normal);
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.1s ease, color 0.1s ease;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--term-bg-deep);
+    color: var(--accent);
+    outline: none;
+  }
+
+  &.is-selected {
+    background: color-mix(in srgb, var(--accent) 14%, var(--term-bg-deep));
+    border-left-color: var(--accent);
+    color: var(--accent);
+    font-weight: var(--weight-bold);
+  }
+}
+
+#biz-directory .biz-dd-opt-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#biz-directory .biz-dd-opt-count {
+  font-size: 0.62rem;
+  color: var(--term-fg-dim);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+// Stacked directory list -> map controls -> map
+.biz-explorer {
+  display: flex;
+  flex-direction: column;
+  background: var(--thunder-50);
+}
+
+#biz-directory .biz-quick-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding: 0.4rem 0.75rem;
+  background: var(--term-bg-deep);
+  border-bottom: 1px solid var(--term-border);
+  box-shadow: var(--strip-edge-glow-below);
+  position: relative;
+  @extend %term-scanlines;
+
+  .selector-bar,
+  .selector-bar-label,
+  .selector-bar-btns {
+    width: auto;
+    flex: 0 0 auto;
+    margin: 0;
+  }
+
+  .selector-bar-label {
+    min-width: 0;
+    font-size: var(--text-2xs);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--term-fg);
+    text-align: start;
+  }
+
+  .selector-bar-btns {
+    padding: 3px;
+  }
+
+  .selector-bar-btn {
+    min-height: 24px;
+    padding: 0.2rem 0.85rem;
+    gap: 0.4rem;
+  }
+
+  @media (max-width: 560px) {
+    .selector-bar-label {
+      display: none;
+    }
+  }
+}
+
+.biz-list {
+  max-height: min(65vh, 640px);
+  overflow-y: auto;
+  padding: var(--space-3);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  align-content: start;
+
+  @media (max-width: 760px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.biz-loading,
+.biz-empty {
+  grid-column: 1 / -1;
+  padding: var(--space-6) var(--space-3);
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--thunder-600);
+}
+
+.biz-card {
+  @extend %card-accent;
+  border-left: 3px solid var(--accent);
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 6%, var(--pico-card-background-color));
+  }
+
+  &.is-selected {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, var(--pico-card-background-color));
+  }
+}
+
+.biz-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.biz-card-name {
+  font-weight: var(--weight-bold);
+  font-size: var(--text-sm);
+  color: var(--thunder-900);
+  line-height: 1.3;
+}
+
+.biz-card-cat {
+  font-size: var(--text-2xs);
+  color: var(--thunder-600);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.biz-card-meta {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--thunder-600);
+  line-height: 1.4;
+}
+
+.biz-card-badges {
+  margin-top: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.biz-pill {
+  @extend %badge-base;
+  @extend %badge-info;
+  min-width: 0;
+  line-height: 1.5;
+}
+
+a.biz-pill {
+  text-decoration: none;
+  cursor: pointer;
+
+  &::after {
+    @include ext-link-icon(0.8em);
+    margin-left: 0.25em;
+    opacity: 0.85;
+  }
+
+  &:hover {
+    filter: drop-shadow(0 0 2px currentColor) brightness(1.15);
+    text-decoration: none;
+  }
+}
+
+// Map control header bar — sits directly below the list and above the map
+#biz-directory .biz-map-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+
+  .selector-bar,
+  .selector-bar-label,
+  .selector-bar-btns {
+    width: auto;
+    flex: 0 0 auto;
+    margin: 0;
+  }
+
+  .selector-bar-label {
+    min-width: 0;
+    font-size: var(--text-2xs);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--term-fg);
+    text-align: start;
+  }
+
+  .selector-bar-btns {
+    padding: 3px;
+  }
+
+  .selector-bar-btn {
+    min-height: 24px;
+    padding: 0.2rem 0.85rem;
+    gap: 0.4rem;
+  }
+
+  @media (max-width: 560px) {
+    .selector-bar-label {
+      display: none;
+    }
+  }
+}
+
+// Map container at the bottom of .biz-explorer
+.biz-map-wrap {
+  height: 440px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+
+  @media (max-width: 760px) {
+    height: 320px;
+  }
+
+  #biz-map {
+    width: 100%;
+    height: 100%;
+  }
+
+  .biz-grid-label {
+    background: none;
+    border: 0;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-bold);
+    color: var(--term-fg-bright);
+    text-shadow: 0 1px 3px var(--term-bg-deep), 0 0 4px var(--term-bg-deep);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+// Popup typography using Citizen tokens
+.biz-popup {
+  min-width: 220px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--thunder-900);
+}
+
+.biz-popup-title {
+  font-weight: var(--weight-bold);
+  font-size: var(--text-sm);
+  color: var(--heading);
+}
+
+.biz-popup-cat {
+  font-size: var(--text-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--thunder-600);
+  margin-bottom: var(--space-1);
+}
+
+.biz-popup-row {
+  margin-top: 2px;
+  color: var(--thunder-800);
+}
+
+.biz-popup-hours {
+  margin-top: 3px;
+  font-size: var(--text-2xs);
+  color: var(--thunder-600);
+}
+
+.biz-popup-flag {
+  margin-top: 4px;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semi);
+}
+
+.biz-popup-badges {
+  margin-top: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.biz-popup-links {
+  margin-top: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: var(--text-2xs);
+
+  a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}

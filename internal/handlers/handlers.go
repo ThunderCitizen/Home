@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"thundercitizen/internal/budget"
+	"thundercitizen/internal/businesses"
 	"thundercitizen/internal/cache"
 	"thundercitizen/internal/council"
 	"thundercitizen/internal/data"
@@ -472,6 +473,18 @@ func (h *Handlers) Health(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("OK"))
 	}
+}
+
+// Businesses renders the Thunder Bay business directory and interactive map.
+func (h *Handlers) Businesses(w http.ResponseWriter, r *http.Request) {
+	sum, err := businesses.LoadSummary("static/businesses/businesses.json")
+	if err != nil {
+		log.Warn("failed to load businesses summary", "err", err)
+	}
+	vm := views.BuildBusinessesViewModel(sum)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", cache.Page)
+	pages.Businesses(vm).Render(r.Context(), w)
 }
 
 func valueOr(s, fallback string) string {

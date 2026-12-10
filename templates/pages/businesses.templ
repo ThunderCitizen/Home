@@ -1,0 +1,176 @@
+package pages
+
+import (
+	"fmt"
+	"thundercitizen/internal/views"
+	"thundercitizen/templates"
+	"thundercitizen/templates/components"
+)
+
+type bizOption struct {
+	Value string
+	Label string
+	Count int
+}
+
+templ bizDropdown(id, label, allLabel string, opts []bizOption) {
+	<div class="biz-dd" data-dd={ id } data-default-label={ allLabel }>
+		<span class="biz-dd-label" id={ id + "-label" }>{ label }</span>
+		<button
+			type="button"
+			class="biz-dd-trigger"
+			id={ id + "-trigger" }
+			aria-haspopup="listbox"
+			aria-expanded="false"
+			aria-labelledby={ id + "-label " + id + "-value" }
+		>
+			<span class="biz-dd-value" id={ id + "-value" }>{ allLabel }</span>
+			<svg class="biz-dd-chevron" width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<polyline points="2 4 6 8 10 4"></polyline>
+			</svg>
+		</button>
+		<div class="biz-dd-menu" id={ id + "-menu" } role="listbox" aria-labelledby={ id + "-label" } hidden>
+			<button type="button" class="biz-dd-option is-selected" role="option" aria-selected="true" data-value="" data-label={ allLabel }>
+				<span class="biz-dd-opt-name">{ allLabel }</span>
+			</button>
+			for _, o := range opts {
+				<button type="button" class="biz-dd-option" role="option" aria-selected="false" data-value={ o.Value } data-label={ o.Label }>
+					<span class="biz-dd-opt-name">{ o.Label }</span>
+					<span class="biz-dd-opt-count">{ fmt.Sprintf("%d", o.Count) }</span>
+				</button>
+			}
+		</div>
+	</div>
+}
+
+func categoryOptions(vm views.BusinessesViewModel) []bizOption {
+	opts := make([]bizOption, 0, len(vm.Categories)+1)
+	opts = append(opts, bizOption{Value: "__justthemenu__", Label: "Just the Menu", Count: vm.JustTheMenuCount})
+	for _, c := range vm.Categories {
+		opts = append(opts, bizOption{Value: c.Key, Label: c.Label, Count: c.Count})
+	}
+	return opts
+}
+
+func wardOptions(vm views.BusinessesViewModel) []bizOption {
+	opts := make([]bizOption, 0, len(vm.Wards))
+	for _, w := range vm.Wards {
+		opts = append(opts, bizOption{Value: w.Key, Label: w.Label, Count: w.Count})
+	}
+	return opts
+}
+
+func sourceOptions(vm views.BusinessesViewModel) []bizOption {
+	opts := make([]bizOption, 0, len(vm.Sources))
+	for _, s := range vm.Sources {
+		opts = append(opts, bizOption{Value: s.Key, Label: s.Label, Count: s.Count})
+	}
+	return opts
+}
+
+templ businessesSourceFooter() {
+	<p class="source-footer">
+		<span class="source-footer-label">Sources: </span>
+		Overture Maps, OpenStreetMap, Thunder Bay Chamber of Commerce, Visit Thunder Bay, Just the Menu, CEDC (RCIP &amp; Mining), ESDC Positive LMIAs, BIAs, BBB &amp; Ontario Open Data
+	</p>
+}
+
+templ Businesses(vm views.BusinessesViewModel) {
+	@templates.Layout(templates.SocialMeta{
+		Title:       "Business Directory",
+		Description: "Searchable map and directory of businesses in Thunder Bay and Fort William First Nation, combining 18 open, municipal, and local sources.",
+	}) {
+		@components.PageHeader(components.PageHeaderProps{Title: vm.Title})
+		@components.HeroStats(components.HeroStatsProps{
+			Title:        "Directory Overview",
+			Footer:       businessesSourceFooter(),
+			HeadingLevel: 2,
+		}) {
+			@components.StatGrid(components.StatGridProps{
+				Items: []components.StatItem{
+					{Value: vm.TotalFormatted, Label: "Businesses"},
+					{Value: vm.CategoriesFormatted, Label: "Categories"},
+					{Value: vm.SourcesFormatted, Label: "Sources"},
+				},
+				Columns: 3,
+			})
+			<p class="hero-stats-lead">Combines open geospatial datasets, federal and provincial registries, and local Thunder Bay directories — every card links straight back to its original sources.</p>
+		}
+
+		<section
+			class="term-panel biz-panel"
+			id="biz-directory"
+			data-json-url={ vm.DataURL }
+			data-wards-url={ vm.WardsGeoJSONURL }
+		>
+			<header class="terminal-map-header biz-map-header">
+				<span class="terminal-map-title">Directory</span>
+				<div class="biz-search-group">
+					<input
+						id="biz-q"
+						type="search"
+						class="biz-search-input"
+						placeholder="Search name, address, category, phone…"
+						aria-label="Search Thunder Bay businesses"
+						autocomplete="off"
+					/>
+					<button type="button" id="biz-reset" class="biz-reset-btn">Reset</button>
+				</div>
+				<span class="biz-count" id="biz-stats" aria-live="polite">
+					Showing <strong>{ vm.TotalFormatted }</strong> / { vm.TotalFormatted }
+				</span>
+			</header>
+
+			<div class="biz-filter-bar" role="region" aria-label="Filter businesses">
+				@bizDropdown("biz-cat", "Category", "All Categories", categoryOptions(vm))
+				@bizDropdown("biz-ward", "Ward", "All Wards", wardOptions(vm))
+				@bizDropdown("biz-src", "Source", "All Sources", sourceOptions(vm))
+			</div>
+
+			<div class="biz-explorer">
+				<div class="biz-quick-bar" role="region" aria-label="Program filters">
+					<div class="selector-bar biz-toggle-bar" role="group" aria-label="Program filters">
+						<span class="selector-bar-label">Programs</span>
+						<div class="selector-bar-btns">
+							<button type="button" class="selector-bar-btn" id="biz-toggle-rcip" aria-pressed="false" title="Show only RCIP designated employers">
+								<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+								<span>RCIP</span>
+							</button>
+							<button type="button" class="selector-bar-btn" id="biz-toggle-lmia" aria-pressed="false" title="Show only employers with positive LMIAs (2024–2026)">
+								<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+								<span>LMIA</span>
+							</button>
+						</div>
+					</div>
+				</div>
+
+				<div class="biz-list" id="biz-list" role="list" aria-label="Matching businesses">
+					<div class="biz-loading">Loading businesses…</div>
+				</div>
+
+				<div class="terminal-map-header biz-map-bar" role="region" aria-label="Map controls">
+					<div class="selector-bar biz-view-bar" role="group" aria-label="Map display and bounds">
+						<span class="selector-bar-label">Map</span>
+						<div class="selector-bar-btns">
+							<button type="button" class="selector-bar-btn" id="biz-toggle-bounds" aria-pressed="false" title="Filter list to businesses visible in the map bounds">
+								<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>
+								<span>Map bounds</span>
+							</button>
+							<button type="button" class="selector-bar-btn active" id="biz-toggle-grid" aria-pressed="true" title="Group nearby businesses into a density grid when zoomed out">
+								<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+								<span>Grid</span>
+							</button>
+						</div>
+					</div>
+				</div>
+
+				@components.LeafletMap(components.MapProps{
+					ID:        "biz-map",
+					AriaLabel: "Interactive map of Thunder Bay businesses",
+					Class:     "biz-map-wrap",
+					Scripts:   []string{"/static/businesses/businesses-map.js"},
+				})
+			</div>
+		</section>
+	}
+}

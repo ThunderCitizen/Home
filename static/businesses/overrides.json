@@ -1,0 +1,9 @@
+{
+  "exclude": [
+    {
+      "name": "Leading Edge Gym",
+      "address": "96 High St N",
+      "reason": "Stale Overture listing; gym operates as Leading Edge MMA at 340 Waterloo St N"
+    }
+  ]
+}
