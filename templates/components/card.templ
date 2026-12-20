@@ -2,12 +2,20 @@ package components
 
 // CardProps defines properties for a basic card
 type CardProps struct {
+	ID    string
 	Title string
+}
+
+func cardAttrs(id string) templ.Attributes {
+	if id == "" {
+		return nil
+	}
+	return templ.Attributes{"id": id}
 }
 
 // Card renders a Pico article card with optional title
 templ Card(props CardProps) {
-	<article>
+	<article { cardAttrs(props.ID)... }>
 		if props.Title != "" {
 			<header>
 				<h2>{ props.Title }</h2>

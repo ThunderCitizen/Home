@@ -277,7 +277,8 @@ func (h *Handlers) About(w http.ResponseWriter, r *http.Request) {
 	store := newCouncilStore(h.db)
 	lastMinutesCheck, _ := store.LastScrapedAt(r.Context())
 	lastBundleCheck, _ := muni.LastCheckedAt(r.Context(), h.db)
-	vm := views.NewAboutViewModel(time.Now().UTC(), h.recorder.Snapshot(), lastMinutesCheck, lastBundleCheck)
+	lastBusinessCheck := businesses.LastUpdatedAt("static/businesses/businesses.json")
+	vm := views.NewAboutViewModel(time.Now().UTC(), h.recorder.Snapshot(), lastMinutesCheck, lastBundleCheck, lastBusinessCheck)
 	pages.About(vm).Render(r.Context(), w)
 }
 
@@ -485,6 +486,27 @@ func (h *Handlers) Businesses(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", cache.Page)
 	pages.Businesses(vm).Render(r.Context(), w)
+}
+
+// BusinessLMIA renders the verbatim ESDC Positive LMIA audit table for Thunder Bay employers.
+func (h *Handlers) BusinessLMIA(w http.ResponseWriter, r *http.Request) {
+	doc, err := businesses.LoadLMIA("static/businesses/lmia.json")
+	if err != nil {
+		log.Warn("failed to load lmia dataset", "err", err)
+	}
+	vm := views.BuildLMIAViewModel(doc)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", cache.Page)
+	pages.BusinessLMIA(vm).Render(r.Context(), w)
+}
+
+// BusinessesRedirect permanently redirects the legacy /businesses URL to /business.
+func (h *Handlers) BusinessesRedirect(w http.ResponseWriter, r *http.Request) {
+	target := "/business"
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+	http.Redirect(w, r, target, http.StatusMovedPermanently)
 }
 
 func valueOr(s, fallback string) string {

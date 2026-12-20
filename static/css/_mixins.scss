@@ -226,6 +226,13 @@ $badge-hues: (
       drop-shadow(0 0 6px rgba(74, 222, 128, 0.2));
 
     // Pico dark overrides
+    // Links use a brighter cyan-mint phosphor so inline links stand out cleanly
+    // from #4ade80 green body text (13.4:1 contrast on #0d1a0d).
+    --pico-primary: #5eead4;
+    --pico-primary-hover: #99f6e4;
+    --pico-primary-focus: color-mix(in srgb, var(--accent) 25%, transparent);
+    --pico-primary-underline: color-mix(in srgb, #5eead4 55%, transparent);
+    --pico-primary-hover-underline: #99f6e4;
     --pico-background-color: var(--thunder-50);
     --pico-color: var(--thunder-700);
     --pico-card-background-color: var(--thunder-100);
@@ -233,6 +240,8 @@ $badge-hues: (
     --pico-muted-color: var(--thunder-500);
     --pico-muted-border-color: var(--thunder-200);
     --pico-table-row-stripped-background-color: color-mix(in srgb, var(--thunder-200) 40%, var(--thunder-50));
+    --pico-code-background-color: var(--term-bg-deep);
+    --pico-code-color: var(--thunder-900);
     --pico-h1-color: var(--heading);
     --pico-h2-color: var(--heading);
     --pico-h3-color: var(--heading);

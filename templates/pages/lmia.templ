@@ -1,0 +1,209 @@
+package pages
+
+import (
+	"fmt"
+	"strings"
+	"thundercitizen/internal/businesses"
+	"thundercitizen/internal/views"
+	"thundercitizen/templates"
+	"thundercitizen/templates/components"
+)
+
+func formatLMIATotals(lmias, positions int) string {
+	unit := "LMIAs"
+	if lmias == 1 {
+		unit = "LMIA"
+	}
+	return fmt.Sprintf("%d %s · %d pos", lmias, unit, positions)
+}
+
+func formatQuarter(q string) string {
+	if len(q) == 6 && (q[4] == 'Q' || q[4] == 'q') {
+		return q[:4] + " " + strings.ToUpper(q[4:])
+	}
+	return q
+}
+
+func lmiaSearchText(emp businesses.LMIAEmployer) string {
+	var b strings.Builder
+	b.WriteString(emp.Name)
+	if emp.Address != "" {
+		b.WriteByte(' ')
+		b.WriteString(emp.Address)
+	}
+	for _, r := range emp.Rows {
+		b.WriteByte(' ')
+		b.WriteString(r.Quarter)
+		b.WriteByte(' ')
+		b.WriteString(formatQuarter(r.Quarter))
+		b.WriteByte(' ')
+		b.WriteString(r.Stream)
+		b.WriteByte(' ')
+		b.WriteString(r.Occupation)
+		if r.RawEmployer != "" {
+			b.WriteByte(' ')
+			b.WriteString(r.RawEmployer)
+		}
+	}
+	return strings.ToLower(b.String())
+}
+
+templ BusinessLMIA(vm views.LMIAViewModel) {
+	@templates.Layout(templates.SocialMeta{
+		Title:       "Business Directory · Positive LMIA Employers",
+		Description: "Verbatim ESDC Positive Labour Market Impact Assessment (LMIA) records for Thunder Bay employers, 2024–2026, linked to official Open Canada spreadsheets.",
+	}) {
+		<p class="lmia-back"><a href="/business">&larr; Back to Business Directory</a></p>
+		@components.PageHeader(components.PageHeaderProps{Title: vm.Title})
+
+		@components.HeroStats(components.HeroStatsProps{
+			Title:        "ESDC Temporary Foreign Worker Program",
+			HeadingLevel: 2,
+		}) {
+			@components.StatGrid(components.StatGridProps{
+				Items: []components.StatItem{
+					{Value: vm.EmployersFormatted, Label: "Employers"},
+					{Value: vm.LMIAsFormatted, Label: "Approved LMIAs"},
+					{Value: vm.PositionsFormatted, Label: "Approved Positions"},
+					{Value: vm.QuarterRange, Label: "Years Covered"},
+				},
+				Columns: 4,
+			})
+			<p class="hero-stats-lead">Employment and Social Development Canada publishes Positive LMIA employers as separate quarterly spreadsheets on <a href={ templ.SafeURL(vm.DatasetURL) } target="_blank" rel="noopener">Open Canada</a> with no way to search them online. We pulled out Thunder Bay&rsquo;s entries here so you can browse and search them in one place &mdash; every original spreadsheet is linked in the <a href="#sources">sources table</a> below if you want to verify.</p>
+		}
+
+		<div class="term-panel lmia-search-panel" id="lmia-search-panel">
+			<header class="terminal-map-header lmia-search-header">
+				<span class="terminal-map-title">Employers</span>
+				<div class="lmia-search-group">
+					<div class="lmia-search-field">
+						<svg class="lmia-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+						<input
+							id="lmia-q"
+							type="search"
+							class="lmia-search-input"
+							placeholder="Search employer, occupation, stream, quarter…"
+							aria-label="Search Thunder Bay LMIA employers"
+							autocomplete="off"
+						/>
+					</div>
+					<button type="button" id="lmia-reset" class="lmia-reset-btn">Reset</button>
+				</div>
+				<span class="lmia-count" id="lmia-stats" aria-live="polite">
+					Showing <strong>{ vm.EmployersFormatted }</strong> / { vm.EmployersFormatted }
+				</span>
+			</header>
+		</div>
+
+		<section class="lmia-list" id="lmia-list" aria-label="Thunder Bay employers with positive LMIAs">
+			for _, emp := range vm.Employers {
+				<article class="lmia-card" id={ emp.Slug } data-search={ lmiaSearchText(emp) }>
+					<header class="lmia-card-head">
+						<div>
+							<h2 class="lmia-card-title">{ emp.Name }</h2>
+							if emp.Address != "" {
+								<p class="lmia-card-addr">{ emp.Address }</p>
+							}
+						</div>
+						<div class="lmia-card-totals">
+							<span class="biz-pill biz-badge-lmia">{ formatLMIATotals(emp.ApprovedLMIAs, emp.ApprovedPositions) }</span>
+						</div>
+					</header>
+					<div class="lmia-table-wrap">
+						<table class="lmia-table">
+							<thead>
+								<tr>
+									<th scope="col" class="lmia-col-q">Quarter</th>
+									<th scope="col" class="lmia-col-stream">Stream</th>
+									<th scope="col" class="lmia-col-occ">NOC Occupation</th>
+									<th scope="col" class="num lmia-col-num">LMIAs</th>
+									<th scope="col" class="num lmia-col-pos">Pos</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range emp.Rows {
+									<tr>
+										<td class="lmia-q">{ formatQuarter(row.Quarter) }</td>
+										<td>{ row.Stream }</td>
+										<td>
+											{ row.Occupation }
+											if row.RawEmployer != "" {
+												<span class="lmia-raw-emp"> (filed as { row.RawEmployer })</span>
+											}
+										</td>
+										<td class="num">{ fmt.Sprintf("%d", row.LMIAs) }</td>
+										<td class="num">{ fmt.Sprintf("%d", row.Positions) }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				</article>
+			}
+			<p class="lmia-empty" id="lmia-empty" hidden>No LMIA employers match your search.</p>
+		</section>
+
+		@components.Card(components.CardProps{ID: "sources", Title: "Official Open Canada Spreadsheets"}) {
+			<p>All records above come from ESDC&rsquo;s <a href={ templ.SafeURL(vm.DatasetURL) } target="_blank" rel="noopener">Positive LMIA Employers List</a> on Open Canada. You can open any quarterly resource page or download the original English <code>.xlsx</code> file directly to verify:</p>
+			<div class="lmia-table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th scope="col">Quarter</th>
+							<th scope="col">Source Page</th>
+							<th scope="col">Spreadsheet</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, q := range vm.Quarters {
+							<tr>
+								<td class="lmia-q"><strong>{ formatQuarter(q.Quarter) }</strong></td>
+								<td><a class="lmia-src-link" href={ templ.SafeURL(q.ResourceURL) } target="_blank" rel="noopener">Open Canada</a></td>
+								<td><a class="lmia-src-link" href={ templ.SafeURL(q.DownloadURL) } target="_blank" rel="noopener">XLSX</a></td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+
+		<script>
+		(function () {
+			var qEl = document.getElementById("lmia-q");
+			var resetEl = document.getElementById("lmia-reset");
+			var statsEl = document.getElementById("lmia-stats");
+			var listEl = document.getElementById("lmia-list");
+			var emptyEl = document.getElementById("lmia-empty");
+			if (!qEl || !listEl) return;
+			var cards = Array.prototype.slice.call(listEl.querySelectorAll(".lmia-card"));
+			var total = cards.length;
+			function apply() {
+				var q = qEl.value.trim().toLowerCase();
+				var shown = 0;
+				for (var i = 0; i < cards.length; i++) {
+					var hay = cards[i].getAttribute("data-search") || "";
+					var match = !q || hay.indexOf(q) !== -1;
+					cards[i].hidden = !match;
+					if (match) shown++;
+				}
+				if (statsEl) {
+					statsEl.innerHTML = "Showing <strong>" + shown.toLocaleString() + "</strong> / " + total.toLocaleString();
+				}
+				if (emptyEl) emptyEl.hidden = shown > 0;
+			}
+			var timer = null;
+			qEl.addEventListener("input", function () {
+				clearTimeout(timer);
+				timer = setTimeout(apply, 100);
+			});
+			if (resetEl) {
+				resetEl.addEventListener("click", function () {
+					qEl.value = "";
+					apply();
+					qEl.focus();
+				});
+			}
+		})();
+		</script>
+	}
+}

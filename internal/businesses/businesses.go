@@ -5,6 +5,7 @@ import (
 	"os"
 	"sort"
 	"sync"
+	"time"
 )
 
 // LMIASummary aggregates ESDC Positive LMIA approvals for a single employer.
@@ -60,24 +61,28 @@ type Summary struct {
 }
 
 var SourceLabels = map[string]string{
-	"overture":          "Overture Maps",
-	"osm":               "OpenStreetMap",
-	"visitthunderbay":   "Visit Thunder Bay",
-	"cedc_mining":       "CEDC Mining",
-	"bbb":               "Better Business Bureau",
-	"agco_cannabis":     "AGCO Cannabis",
-	"ontario_alcohol":   "Ontario Alcohol",
-	"ontario_health":    "Ontario Health",
-	"ontario_childcare": "Ontario Childcare",
-	"justthemenu":       "Just the Menu",
-	"fwbia":             "Fort William BIA",
-	"tbchamber":         "Chamber of Commerce",
-	"rcip":              "RCIP Designated",
-	"lmia":              "ESDC Positive LMIA",
-	"thunderbaylocal":   "Thunder Bay Local",
-	"waterfront_bia":    "Waterfront BIA",
-	"westfort_bia":      "Westfort Village",
-	"bayalgoma_bia":     "Bay & Algoma",
+	"overture":            "Overture Maps",
+	"osm":                 "OpenStreetMap",
+	"visitthunderbay":     "Visit Thunder Bay",
+	"cedc_mining":         "CEDC Mining",
+	"bbb":                 "Better Business Bureau",
+	"agco_cannabis":       "AGCO Cannabis",
+	"ontario_alcohol":     "Ontario Alcohol",
+	"ontario_health":      "Ontario Health",
+	"ontario_childcare":   "Ontario Childcare",
+	"corporations_canada": "Corporations Canada",
+	"justthemenu":         "Just the Menu",
+	"fwbia":               "Fort William BIA",
+	"tbchamber":           "Chamber of Commerce",
+	"rcip":                "RCIP Designated",
+	"lmia":                "ESDC Positive LMIA",
+	"thunderbaylocal":     "Thunder Bay Local",
+	"waterfront_bia":      "Waterfront BIA",
+	"westfort_bia":        "Westfort Village",
+	"bayalgoma_bia":       "Bay & Algoma",
+	"intercity":           "Intercity Shopping Centre",
+	"nadf":                "NADF Indigenous Directory",
+	"curated":             "Community Curated",
 }
 
 var (
@@ -86,6 +91,16 @@ var (
 	cachedMtime  int64
 	cachedResult *Summary
 )
+
+// LastUpdatedAt returns the modification time of the static businesses JSON,
+// or the zero time if the file cannot be stat'd.
+func LastUpdatedAt(path string) time.Time {
+	info, err := os.Stat(path)
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime().UTC()
+}
 
 // LoadSummary reads the static businesses JSON and returns cached aggregate counts.
 // Re-reads automatically if the file's modification time changes (helpful in dev).

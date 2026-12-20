@@ -32,18 +32,36 @@ type FreshnessRow struct {
 }
 
 // NewAboutViewModel builds the freshness card from the recorder snapshot, the
-// most recent council-minutes scrape, and the most recent muni bundle check
-// (which gates budget and councillor data updates).
-func NewAboutViewModel(now time.Time, feeds []transit.FeedStats, lastMinutesCheck, lastBundleCheck time.Time) AboutViewModel {
-	rows := make([]FreshnessRow, 0, len(feeds)+2)
+// most recent council-minutes scrape, the most recent muni bundle check
+// (which gates budget and councillor data updates), and the business directory
+// dataset timestamp.
+func NewAboutViewModel(now time.Time, feeds []transit.FeedStats, lastMinutesCheck, lastBundleCheck, lastBusinessCheck time.Time) AboutViewModel {
+	rows := make([]FreshnessRow, 0, 4)
 
 	const gtfsOpenDataURL = "https://www.thunderbay.ca/en/city-services/developers---open-data.aspx"
+	var lastTransit time.Time
+	var minInterval time.Duration
 	for _, f := range feeds {
-		label, detail := transitFeedLabel(f.FeedType)
-		row := freshnessRow(label, detail, "every "+humanInterval(f.Interval), f.LastSuccessAt, now)
-		row.DetailURL = gtfsOpenDataURL
-		rows = append(rows, row)
+		if f.LastSuccessAt.After(lastTransit) {
+			lastTransit = f.LastSuccessAt
+		}
+		if f.Interval > 0 && (minInterval == 0 || f.Interval < minInterval) {
+			minInterval = f.Interval
+		}
 	}
+	expectedTransit := "real-time"
+	if minInterval > 0 {
+		expectedTransit = "every " + humanInterval(minInterval)
+	}
+	transitRow := freshnessRow(
+		"Transit · Real-time feeds",
+		"GTFS-RT feeds",
+		expectedTransit,
+		lastTransit,
+		now,
+	)
+	transitRow.DetailURL = gtfsOpenDataURL
+	rows = append(rows, transitRow)
 
 	minutesRow := freshnessRow(
 		"Council minutes",
@@ -65,24 +83,22 @@ func NewAboutViewModel(now time.Time, feeds []transit.FeedStats, lastMinutesChec
 	budgetRow.DetailURL = "https://thunderbay.ca/en/city-hall/2026-budget.aspx"
 	rows = append(rows, budgetRow)
 
+	businessRow := freshnessRow(
+		"Business Directory",
+		"21 public & local sources",
+		"periodic",
+		lastBusinessCheck,
+		now,
+	)
+	businessRow.DetailURL = "/business"
+	rows = append(rows, businessRow)
+
 	return AboutViewModel{
 		Freshness: FreshnessReport{
 			GeneratedAt: now.Local().Format("Jan 2, 2006 3:04 PM"),
 			Rows:        rows,
 		},
 	}
-}
-
-func transitFeedLabel(feedType string) (string, string) {
-	switch feedType {
-	case "vehicles":
-		return "Transit · Vehicle positions", "GTFS-RT feed"
-	case "trips":
-		return "Transit · Trip updates", "GTFS-RT feed"
-	case "alerts":
-		return "Transit · Service alerts", "GTFS-RT feed"
-	}
-	return "Transit · " + feedType, "GTFS-RT feed"
 }
 
 func freshnessRow(label, detail, expected string, last time.Time, now time.Time) FreshnessRow {

@@ -69,6 +69,7 @@
   --pico-font-family: var(--font-mono);
   --pico-primary: var(--accent);
   --pico-primary-hover: var(--accent-hover);
+  --pico-primary-focus: color-mix(in srgb, var(--accent) 25%, transparent);
   --pico-background-color: var(--thunder-50);
   --pico-color: var(--thunder-700);
   --pico-card-background-color: var(--thunder-100);
@@ -76,6 +77,8 @@
   --pico-muted-color: var(--thunder-500);
   --pico-muted-border-color: var(--thunder-200);
   --pico-table-row-stripped-background-color: #ede5cb;
+  --pico-code-background-color: var(--thunder-100);
+  --pico-code-color: var(--thunder-800);
   --pico-h1-color: var(--heading);
   --pico-h2-color: var(--heading);
   --pico-h3-color: var(--heading);

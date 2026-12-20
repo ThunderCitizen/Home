@@ -165,12 +165,14 @@ article > header {
   color: var(--term-fg-dim);
 
   a {
-    color: var(--term-fg);
-    text-decoration-color: var(--term-border);
+    color: var(--pico-primary);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--pico-primary) 55%, transparent);
     text-underline-offset: 2px;
 
     &:hover {
-      color: var(--term-fg-bright);
+      color: var(--pico-primary-hover);
+      text-decoration-color: currentColor;
     }
   }
 }
@@ -289,6 +291,21 @@ article > header {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+// Neutralize Pico's [role="group"] focus halo & spacing and mouse-click
+// button:focus box-shadow site-wide; keyboard focus uses *:focus-visible below.
+[role="group"] {
+  margin-bottom: 0;
+  box-shadow: none;
+  --pico-group-box-shadow: none;
+  --pico-group-box-shadow-focus-with-button: none;
+  --pico-group-box-shadow-focus-with-input: none;
+}
+
+button:focus:not(:focus-visible) {
+  --pico-box-shadow: none;
+  --pico-outline-width: 0;
 }
 
 // Visible focus indicators for keyboard navigation

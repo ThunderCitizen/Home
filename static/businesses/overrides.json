@@ -1,9 +1,582 @@
 {
+  "include": [
+    {
+      "name": "Jimmy John's",
+      "category": "Food & Drink",
+      "subcategory": "sandwich_shop",
+      "address": "1165 Arthur St W, Unit 4",
+      "postcode": "P7E 6E2",
+      "website": "https://www.jimmyjohns.ca/"
+    },
+    {
+      "name": "Superior HEMA",
+      "category": "Arts, Fitness & Recreation",
+      "subcategory": "martial_arts_club",
+      "phone": "(807) 629-0622",
+      "website": "https://www.superiorhema.com/"
+    },
+    {
+      "name": "Autumnwood Counseling",
+      "category": "Health & Wellness",
+      "subcategory": "counseling",
+      "address": "385 Hebert St Rear entrance",
+      "postcode": "P7A 5N1",
+      "phone": "(807) 695-5339",
+      "website": "https://www.autumnwoodcounselling.com/"
+    },
+    {
+      "name": "Nails by Norma",
+      "category": "Personal Care & Beauty",
+      "subcategory": "beauty_salon",
+      "address": "620 McBain St",
+      "postcode": "P7C 2Y3",
+      "phone": "(807) 622-5020"
+    },
+    {
+      "name": "Safehub Security Services",
+      "category": "Professional Services",
+      "subcategory": "security_service",
+      "address": "105 May St N, Suite 217",
+      "postcode": "P7C 3P4",
+      "phone": "(807) 623-7417",
+      "website": "https://safehubsecurity.com/"
+    },
+    {
+      "name": "Pinoy Sari - Sari Store",
+      "category": "Retail & Shopping",
+      "subcategory": "grocery_store",
+      "address": "2142 Begin St E",
+      "postcode": "P7E 5L6",
+      "phone": "(807) 708-7737"
+    },
+    {
+      "name": "Maloney Timber",
+      "category": "Trades & Construction",
+      "subcategory": "logging_service",
+      "address": "72 Algonquin Ave S",
+      "postcode": "P7B 4S6",
+      "phone": "(807) 355-1997"
+    },
+    {
+      "name": "Don Hickey Royal LePage Lannon Realty Brokerage, Sales Representative",
+      "category": "Finance & Real Estate",
+      "subcategory": "real_estate_agent",
+      "address": "1141 Barton St",
+      "postcode": "P7B 5N3",
+      "phone": "(807) 621-2571",
+      "website": "https://donhickey.royallepage.ca/"
+    },
+    {
+      "name": "Black Tigers Taekwondo Master Jung",
+      "category": "Arts, Fitness & Recreation",
+      "subcategory": "martial_arts_club",
+      "address": "1020 Dawson Rd",
+      "postcode": "P7B 1K6",
+      "phone": "(807) 709-1222"
+    },
+    {
+      "name": "Heather McLeod Financial Consultant",
+      "category": "Finance & Real Estate",
+      "subcategory": "financial_service",
+      "address": "1113 Jade Ct, Suite 100",
+      "postcode": "P7B 6M7",
+      "phone": "(807) 707-0251",
+      "website": "http://www.investorsgroup.com/english/default.shtml"
+    },
+    {
+      "name": "Perogies By Maybellina",
+      "category": "Food & Drink",
+      "subcategory": "ukrainian_restaurant",
+      "address": "212 Miles St E Ste 011",
+      "postcode": "P7C 1J6",
+      "phone": "(807) 251-5515"
+    },
+    {
+      "name": "Donlar Holdings Inc",
+      "category": "Finance & Real Estate",
+      "subcategory": "real_estate_service",
+      "address": "481 Hodder Ave",
+      "postcode": "P7A 1V3"
+    },
+    {
+      "name": "AGAT Laboratories",
+      "category": "Professional Services",
+      "subcategory": "laboratory_testing",
+      "address": "1046 Gorham St",
+      "postcode": "P7B 5X5",
+      "phone": "(807) 939-8000"
+    },
+    {
+      "name": "Sjoholm Design",
+      "category": "Personal Care & Beauty",
+      "subcategory": "hair_salon",
+      "address": "605 Hewitson St",
+      "postcode": "P7B 5V5",
+      "phone": "(807) 708-6250"
+    },
+    {
+      "name": "George Ioannidis - Broker Signature North Realty Ltd",
+      "category": "Finance & Real Estate",
+      "subcategory": "real_estate_agent",
+      "address": "291 Court St N",
+      "postcode": "P7A",
+      "phone": "(807) 474-8115",
+      "website": "http://signaturenorthrealty.ca/"
+    },
+    {
+      "name": "North Star Wellness & Consulting",
+      "category": "Health & Wellness",
+      "subcategory": "counseling",
+      "address": "8A Cumberland St N, Suite 208",
+      "postcode": "P7A 4L1",
+      "phone": "(807) 464-2122",
+      "website": "https://www.northstarwellnessco.com/"
+    }
+  ],
+  "reclassify": [
+    {
+      "name": "Newfie's Pub",
+      "address": "513 Victoria",
+      "category": "Food & Drink",
+      "website": "https://www.facebook.com/newfiespub/",
+      "reason": "Broken newfiespub.com website replaced with active Facebook page; reclassified from dance_club to Food & Drink"
+    }
+  ],
   "exclude": [
     {
       "name": "Leading Edge Gym",
       "address": "96 High St N",
       "reason": "Stale Overture listing; gym operates as Leading Edge MMA at 340 Waterloo St N"
+    },
+    {
+      "name": "7-Eleven Food Stores #24616",
+      "reason": "7-Eleven no longer operates in Thunder Bay (stale BBB listings)"
+    },
+    {
+      "name": "The Silver Birch Restaurant",
+      "reason": "Permanently closed July 2024"
+    },
+    {
+      "name": "The Silver Birch",
+      "reason": "Permanently closed July 2024 (Thunder Bay Local alias)"
+    },
+    {
+      "name": "One Time Brew Co",
+      "reason": "Permanently closed"
+    },
+    {
+      "name": "The Eatery61",
+      "reason": "Permanently closed"
+    },
+    {
+      "name": "Dr Dewar's Pub",
+      "address": "121 McKellar",
+      "reason": "Permanently closed"
+    },
+    {
+      "name": "Lincoln Street Eatery",
+      "address": "273 Lincoln",
+      "reason": "Permanently closed"
+    },
+    {
+      "name": "Golden Crown Pizza",
+      "reason": "Permanently closed"
+    },
+    {
+      "name": "Bay Quality Meats",
+      "reason": "Closed Bay St storefront Jan 2025; merged with Cav-Tal Foods on Norah Cres"
+    },
+    {
+      "name": "Robin's Donuts",
+      "address": "231 Cumberland",
+      "reason": "Permanently closed; storefront is now Payless Cannabis / Barb's Laundromat"
+    },
+    {
+      "name": "Scandcorp Inc",
+      "address": "1023 Victoria Ave E",
+      "reason": "Defunct / no active storefront (legacy tbaytel.net listing)"
+    },
+    {
+      "name": "The Urban Boutique",
+      "address": "1096 Memorial Ave",
+      "reason": "Permanently closed"
+    },
+    {
+      "name": "Cash Mart",
+      "address": "8 Cumberland St S",
+      "reason": "Permanently closed"
+    },
+    {
+      "name": "Lazarus DNA",
+      "address": "101 N Syndicate Ave",
+      "reason": "Permanently closed"
+    },
+    {
+      "name": "Bearz Den",
+      "address": "137 Hill St S",
+      "reason": "Closed / residential address"
+    },
+    {
+      "name": "TOTAL 180 FITNESS Limited",
+      "address": "301 May St S",
+      "reason": "Permanently closed"
+    },
+    {
+      "name": "Toned Hair Bar",
+      "address": "406 Fort William Rd",
+      "reason": "Permanently closed"
+    },
+    {
+      "name": "Recool Recycling Centre",
+      "reason": "Closed / junk listing"
+    },
+    {
+      "name": "Dirt Slingin Tech",
+      "reason": "Closed / junk listing"
+    },
+    {
+      "name": "Caesar's Restaurant",
+      "address": "507 Syndicate Ave S",
+      "reason": "Permanently closed (stale Foursquare listing, dead domain)"
+    },
+    {
+      "name": "Dragon's Den Sports Bar and Grill",
+      "address": "1010 Dawson Rd",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "babylon lounge",
+      "address": "234 Red River Rd",
+      "reason": "Permanently closed (stale Foursquare listing, dead domain)"
+    },
+    {
+      "name": "Olives and Bananas",
+      "address": "49 Cumberland",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "CommuniTea and Coffee",
+      "address": "112 Frederica St E",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "Carlson Wagonlit Travel",
+      "address": "1186 Memorial Ave",
+      "reason": "Permanently closed (stale Foursquare listing, dead domain)"
+    },
+    {
+      "name": "pawn city",
+      "address": "211 Red River Rd",
+      "reason": "Permanently closed (stale Foursquare listing, dead domain)"
+    },
+    {
+      "name": "Cook Engineering",
+      "address": "740 Syndicate Ave S",
+      "reason": "Acquired by Hatch / defunct brand (dead domain)"
+    },
+    {
+      "name": "Boyer Truck Sales",
+      "address": "3150 Arthur St W",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "Man vs Meat",
+      "address": "1101 Victoria",
+      "reason": "Permanently closed (stale Foursquare listing, dead domain)"
+    },
+    {
+      "name": "Porterhouse",
+      "address": "1170 Memorial",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "Kitty Cucumber Children's Boutique",
+      "address": "236 Red River Rd",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "Gacha Viet Mini Mart",
+      "address": "845 May St N",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "Waterfront Winery & Brewhouse",
+      "address": "415 Fort William Rd",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "The Red Bicycle",
+      "address": "507 Victoria Ave E",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "VindicatorCoffee",
+      "address": "230 N Syndicate Ave",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "Street Legal",
+      "address": "701 Memorial Ave",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "Surplus and More",
+      "address": "211 Simpson St",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "Gallery 33",
+      "address": "4 Balsam St",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "Landale Gardens",
+      "address": "1230 Hawker Rd",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "The Hockey Stop",
+      "address": "2050 Mountain Rd",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "EIGHTO7 Barber Co",
+      "address": "1096 Memorial Ave",
+      "reason": "Permanently closed (dead domain)"
+    },
+    {
+      "name": "Pakashkan Lake Lodge",
+      "address": "415 Parkway Dr",
+      "reason": "Out-of-town wilderness lodge pinned to residential mailing address (dead domain)"
+    },
+    {
+      "name": "Deal Direct Inc",
+      "address": "1301 Victoria Ave E",
+      "reason": "Stale Foursquare listing with unrelated dead Australian domain"
+    },
+    {
+      "name": "Design Associates",
+      "address": "258 Sequoia Dr",
+      "reason": "Stale Foursquare listing with unrelated dead US domain"
+    },
+    {
+      "name": "Northwood Park Health Centre",
+      "address": "504 Edward St",
+      "reason": "Relocated to 1100 Roland St as Northwoods Health Centre"
+    },
+    {
+      "name": "East Side Mario's",
+      "address": "1170 Memorial",
+      "reason": "Permanently closed; storefront is now Tina's Breakfast and Lunch"
+    },
+    {
+      "name": "Nortenos Taqueria",
+      "address": "1501 Brown",
+      "reason": "Permanently closed; storefront is now Arnikko's Pizzeria"
+    },
+    {
+      "name": "The Burger Shoppe",
+      "address": "1725 Hwy 61",
+      "reason": "Permanently closed; storefront is now Bean and Olive"
+    },
+    {
+      "name": "Barbecupid",
+      "address": "209 Red River",
+      "reason": "Permanently closed; storefront is now Laviche Cafe"
+    },
+    {
+      "name": "Softsell",
+      "address": "26 Court St S",
+      "reason": "Permanently closed; storefront is now Hill City Comics & Cards"
+    },
+    {
+      "name": "Chicago Joe's",
+      "address": "555 Arthur",
+      "reason": "Permanently closed"
+    },
+    {
+      "name": "The Real Jamaican Jerk",
+      "address": "236 Cumming",
+      "reason": "Permanently closed; storefront is now The Alley"
+    },
+    {
+      "name": "Gino's Pizza",
+      "address": "180 Cumberland",
+      "reason": "Permanently closed; storefront is now Lucky's Restaurant"
+    },
+    {
+      "name": "Topper's Pizza Thunder Bay",
+      "address": "100 Arthur",
+      "reason": "Permanently closed"
+    },
+    {
+      "name": "241 Pizza",
+      "address": "300 May",
+      "reason": "Permanently closed"
+    },
+    {
+      "name": "SuperThrift Thunder Bay",
+      "address": "107 Johnson",
+      "reason": "Duplicate Overture listing of Adult & Teen Challenge Super Thrift"
+    },
+    {
+      "name": "C & Y Chopsticks",
+      "address": "468 Cumberland",
+      "reason": "Old Overture name/duplicate of Chopstick Restaurant"
+    },
+    {
+      "name": "Memorial Tbay",
+      "address": "526 Memorial",
+      "reason": "Junk Meta check-in pin at A&W Canada"
+    },
+    {
+      "name": "Algo App - Online Pharmacy Delivery App in Canada",
+      "address": "421 Victoria",
+      "reason": "Spam/app listing pinned on Pharmasave Fort William Medical Pharmacy"
+    },
+    {
+      "name": "Fadedsoul",
+      "address": "148 Frederica",
+      "reason": "Closed; storefront is Swartz Fine Fashions"
+    },
+    {
+      "name": "Wolf Tracks",
+      "address": "285 Bay",
+      "reason": "Relocated to 611 Simpson St; 285 Bay St is now Thuja Floral Design"
+    },
+    {
+      "name": "Giinawind Co.",
+      "address": "311 Victoria",
+      "reason": "Closed (dead domain); storefront is now Nextlevel Tattoos"
+    },
+    {
+      "name": "Thunder Bay Disc Golf",
+      "address": "2 Court St S",
+      "reason": "Closed/stale pin (dead domain) at The Loop"
+    },
+    {
+      "name": "Atmos",
+      "address": "Red River",
+      "reason": "Permanently closed Feb 24, 2024"
+    },
+    {
+      "name": "Urban Behavior Thunder Bay",
+      "address": "1000 Fort William",
+      "reason": "Closed; no longer at Intercity Shopping Centre (404 website)"
+    },
+    {
+      "name": "MasterCuts",
+      "address": "1000 Fort William",
+      "reason": "Closed; no longer at Intercity Shopping Centre (404 website)"
+    },
+    {
+      "name": "Aerosports Trampoline Parks Thunder Bay",
+      "address": "141 Northern",
+      "reason": "Permanently closed (404 website)"
+    },
+    {
+      "name": "A Buck Or Two",
+      "address": "1020 Dawson",
+      "reason": "Permanently closed (404 website)"
+    },
+    {
+      "name": "Thunder Bay C/T Stop",
+      "address": "1120 Alloy",
+      "reason": "Defunct Husky Travel Centre pin (404 myhusky.ca)"
+    },
+    {
+      "name": "Progressive Martial Arts",
+      "address": "712 Vickers",
+      "reason": "Closed/relocated (dead domain); 712 Vickers St N is Superior Crossfit"
+    },
+    {
+      "name": "Cumberland Odeon Theatres",
+      "address": "115 Cumberland",
+      "reason": "Permanently closed; building is now Definitely Superior Art Gallery"
+    },
+    {
+      "name": "Cinema 5 Skatepark",
+      "address": "115 Cumberland",
+      "reason": "Closed physical location at 115 Cumberland St N"
+    },
+    {
+      "name": "Definitely Superior Art Gallery",
+      "address": "250 Park",
+      "reason": "Relocated to 115 Cumberland St N"
+    },
+    {
+      "name": "Starbucks",
+      "address": "797 Memorial",
+      "reason": "Closed inside Indigo; replaced by The Sweet North (Nov 2025)"
+    },
+    {
+      "name": "241 Pizza",
+      "address": "802 Fort William",
+      "reason": "Permanently closed; replaced by The Sweet North Bakery Drive Through"
+    },
+    {
+      "name": "241 Pizza",
+      "address": "570 Red River",
+      "reason": "Permanently closed; replaced by Rose | Thai Cuisine"
+    },
+    {
+      "name": "Runway 25",
+      "address": "1 Valhalla",
+      "reason": "Closed/rebranded; Valhalla restaurant is now Skal Restaurant"
+    },
+    {
+      "name": "Red Rickshaw",
+      "address": "1200 Brown",
+      "reason": "Permanently closed; replaced by Ngan's Chinese"
+    },
+    {
+      "name": "Pizza Hut",
+      "address": "635 West Arthur",
+      "reason": "Permanently closed; storefront is now Desi Chatko / Eats and Essential"
+    },
+    {
+      "name": "Memorial Avenue",
+      "address": "505 Memorial",
+      "reason": "Junk check-in pin at Boston Pizza"
+    },
+    {
+      "name": "Sleeping Giant Brewery",
+      "address": "946 Cobalt",
+      "reason": "Relocated to 712 Macdonell St; 946 Cobalt Cres is Wine Kitz"
+    },
+    {
+      "name": "The Gameshelf",
+      "address": "920 Memorial",
+      "reason": "Stale pin at Play It Again Sports; The Gameshelf is on Victoria Ave E"
+    },
+    {
+      "name": "Salonki Hair Salon",
+      "address": "210 Algoma",
+      "reason": "Duplicate of Salonki Salon & Ethnic Beauty & Supply"
+    },
+    {
+      "name": "Emerald Greens Golf Course and Driving Range",
+      "address": "2370 Dawson",
+      "reason": "Duplicate of Emerald Greens Golf Course"
+    },
+    {
+      "name": "Quality Carpet and Flooring",
+      "address": "806 Fort William",
+      "reason": "Duplicate of Q C Quality Carpet Inc"
+    },
+    {
+      "name": "Alexander Henry Museum Ship- Thunder Bay",
+      "address": "53 S Water",
+      "reason": "Duplicate of Transportation Museum of Thunder Bay – Alexander Henry"
+    },
+    {
+      "name": "Safehub Security Services",
+      "address": "122 May",
+      "reason": "Wrong Overture address; office is 105 May St N, Suite 217"
+    },
+    {
+      "name": "2 Cheeky Chicks",
+      "reason": "Abandoned / inactive since 2024 with dead website"
     }
   ]
 }

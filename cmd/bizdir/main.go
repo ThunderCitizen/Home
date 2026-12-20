@@ -227,8 +227,49 @@ func loadGeocoder(path string, areas []NamedArea) (*Geocoder, int, error) {
 	return g, count, nil
 }
 
-func (g *Geocoder) Lookup(addr string) (AddrPoint, bool) {
-	num, street, dir := parseStreetParts(addr)
+func (g *Geocoder) addPoint(num, street, dir string, pt AddrPoint) {
+	if num == "" || street == "" {
+		return
+	}
+	kExact := num + "|" + street + "|" + dir
+	if _, exists := g.exact[kExact]; !exists {
+		g.exact[kExact] = pt
+	}
+	kNoDir := num + "|" + street
+	if existing, exists := g.nodir[kNoDir]; exists {
+		if haversineMeters(existing.Lat, existing.Lon, pt.Lat, pt.Lon) > 150 {
+			g.ambig[kNoDir] = true
+		}
+	} else {
+		g.nodir[kNoDir] = pt
+	}
+}
+
+// AddFromRecords indexes already-geolocated business records as fallback rooftop points
+// for commercial plazas, malls, and storefronts absent from residential address datasets.
+func (g *Geocoder) AddFromRecords(records []RawRecord, areas []NamedArea) int {
+	added := 0
+	for _, r := range records {
+		if !r.HasCoords || r.Address == "" || isCentroidPin(r.Lat, r.Lon) {
+			continue
+		}
+		if findWard(areas, r.Lon, r.Lat) == "" {
+			continue
+		}
+		num, street, dir := parseStreetParts(r.Address)
+		if num == "" || street == "" {
+			continue
+		}
+		kExact := num + "|" + street + "|" + dir
+		if _, exists := g.exact[kExact]; !exists {
+			added++
+		}
+		g.addPoint(num, street, dir, AddrPoint{Lat: r.Lat, Lon: r.Lon, Postcode: r.Postcode})
+	}
+	return added
+}
+
+func (g *Geocoder) lookupParts(num, street, dir string) (AddrPoint, bool) {
 	if num == "" || street == "" {
 		return AddrPoint{}, false
 	}
@@ -249,17 +290,37 @@ func (g *Geocoder) Lookup(addr string) (AddrPoint, bool) {
 	return AddrPoint{}, false
 }
 
+func (g *Geocoder) Lookup(addr string) (AddrPoint, bool) {
+	num, street, dir := parseStreetParts(addr)
+	if pt, ok := g.lookupParts(num, street, dir); ok {
+		return pt, true
+	}
+	// If address begins with a street-number range like "10 - 12 Court St S",
+	// parseStreetParts extracts the second number (unit-street convention); also try the first.
+	cleaned := strings.ToLower(strings.TrimSpace(reParens.ReplaceAllString(addr, " ")))
+	if m := reDashRange.FindStringSubmatch(cleaned); len(m) >= 3 && m[1] != num && street != "" {
+		if pt, ok := g.lookupParts(m[1], street, dir); ok {
+			return pt, true
+		}
+	}
+	return AddrPoint{}, false
+}
+
 // --- Normalization & Matching ---
 
 var (
-	reParens      = regexp.MustCompile(`\([^)]*\)`)
-	reNonAlnum    = regexp.MustCompile(`[^a-z0-9\s]`)
-	reSpaces      = regexp.MustCompile(`\s+`)
-	reUnitPrefix  = regexp.MustCompile(`(?i)^(?:unit|suite|ste|apt|#)\s*[a-z0-9-]+\s*[-,]\s*`)
-	reDashUnit    = regexp.MustCompile(`^\s*[a-z]?\d+[a-z]?\s*-\s*(\d+[a-z]?)\b`)
-	reStreetNum   = regexp.MustCompile(`^\s*(\d+)[a-z]?\b`)
-	reTrailUnit   = regexp.MustCompile(`(?i)\b(?:unit|suite|ste|apt|#)\s*[a-z0-9-]+.*$`)
-	legalSuffixes = map[string]bool{
+	reParens          = regexp.MustCompile(`\([^)]*\)`)
+	reNonAlnum        = regexp.MustCompile(`[^a-z0-9\s]`)
+	reSpaces          = regexp.MustCompile(`\s+`)
+	reUnitPrefix      = regexp.MustCompile(`(?i)^(?:unit|suite|ste|apt|#)\s*[a-z0-9-]+\s*[-,]\s*`)
+	reDashUnit        = regexp.MustCompile(`^\s*[a-z]?\d+[a-z]?\s*-\s*(\d+[a-z]?)\b`)
+	reDashRange       = regexp.MustCompile(`^\s*(\d+)[a-z]?\s*-\s*(\d+)[a-z]?\b`)
+	reStreetNum       = regexp.MustCompile(`^\s*(\d+)[a-z]?\b`)
+	reTrailThe        = regexp.MustCompile(`(?i),\s*the\s*$`)
+	reNumberedCorpDBA = regexp.MustCompile(`(?i)^\d{5,}\s+(?:ontarion?|canada)\s+(?:inc|ltd|limited|corp)\.?\s*(?:[-–—/,]|o/a|operating\s+as|dba)\s*`)
+	reTrailUnit       = regexp.MustCompile(`(?i)(?:\b(?:unit|suite|ste|apt)\s*#?\s*[a-z0-9/-]+|#\s*[a-z0-9/-]+).*$`)
+	reTrailCity       = regexp.MustCompile(`(?i)\b(?:thunder\s+bay|tbay|fort\s+william\s+first\s+nation|fwfn|ontario|on\b|canada)(?:\s+[a-z]\d[a-z]\s*\d[a-z]\d)?.*$`)
+	legalSuffixes     = map[string]bool{
 		"inc": true, "ltd": true, "llc": true, "corp": true, "co": true,
 		"limited": true, "incorporated": true, "company": true, "llp": true,
 		"pc": true, "pllc": true, "tbay": true,
@@ -268,16 +329,95 @@ var (
 		"P7A": true, "P7B": true, "P7C": true, "P7E": true, "P7G": true, "P7J": true, "P7K": true,
 	}
 	defunctNames = map[string]bool{
+		// Liquidated / exited Canadian & local chains
 		"zellers": true, "sears": true, "sears canada": true, "sears optical": true,
-		"home outfitters": true, "payless shoesource": true, "future shop": true,
-		"bed bath and beyond": true, "target": true, "blockbuster": true,
+		"home outfitters": true, "payless shoesource": true, "payless shoe source": true,
+		"future shop": true, "bed bath and beyond": true, "target": true, "blockbuster": true,
 		"tims meat deli and grocery": true,
+		"davidstea":                  true, "le chateau": true, "le château": true, "le ch teau": true,
+		"addition elle": true, "thyme maternity": true,
+		"carlton cards": true, "papyrus": true, "hmv": true,
+		"greyhound": true, "greyhound courier express": true,
+		"hsbc": true, "hsbc bank": true, "shaw communications": true,
+		"rickis": true, "cleo": true, "body shop": true,
+		"things engraved": true, "la senza": true,
+		"victoriaville centre mall": true, "victoriaville centre": true, "victoriaville": true,
+		"macs": true, "macs convenience stores": true, "husky": true,
+		"quiznos": true, "extreme pita": true,
+		"peavey mart": true, "source": true, "radio shack": true, "radioshack": true,
+		"pier 1": true, "pier 1 imports": true, "nordstrom": true, "bad boy": true,
+		"forever 21": true,
 	}
+	defunctPrefixes = []string{
+		"7 eleven", "7 11", "sears ", "zellers ", "payless shoe",
+		"greyhound ", "hsbc ", "shaw communications",
+	}
+	osmPlaceholderNames = map[string]bool{
+		"dentist": true, "skate park": true, "first railroad spike": true,
+		"bartley residence": true, "private housing apartment 2": true,
+	}
+	reClosedName      = regexp.MustCompile(`(?i)(\(\s*(permanently\s+closed|temporarily\s+closed|closed|coming\s+soon!?)\s*\)|coming\s+soon!\)|-\s*s\s*&\s*s\s*closed|\bout\s+of\s+business\b|\bpermanently\s+closed\b|\btemporarily\s+closed\b)`)
+	reMailingOrRural  = regexp.MustCompile(`(?i)\b(p\.?o\.?\s*box|r\.?r\.?\s*\d|site\s*\d|gen\.?\s*deliv|nolalu|silver\s+islet|lac\s+des|kakabeka|dorion|terrace\s+bay)\b`)
+	reCleanNameSuffix = regexp.MustCompile(`(?i)\s*\((new!?|coming soon!?|closed|temporarily closed)\)\s*$`)
 )
+
+func isDefunctBrand(nn string) bool {
+	if defunctNames[nn] {
+		return true
+	}
+	for _, p := range defunctPrefixes {
+		if nn == strings.TrimSpace(p) || strings.HasPrefix(nn, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func isClosedOrComingSoonName(raw string) bool {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return false
+	}
+	sl := strings.ToLower(s)
+	if strings.HasPrefix(sl, "former ") || strings.HasPrefix(sl, "abandoned ") || strings.HasPrefix(sl, "unofficial:") {
+		return true
+	}
+	return reClosedName.MatchString(s)
+}
+
+func isMailingOrOutOfTownAddress(addr string) bool {
+	return reMailingOrRural.MatchString(addr)
+}
+
+func isOSMClosed(tags map[string]string) bool {
+	if strings.EqualFold(strings.TrimSpace(tags["opening_hours"]), "off") {
+		return true
+	}
+	for k, v := range tags {
+		kl := strings.ToLower(k)
+		if kl == "end_date" && strings.TrimSpace(v) != "" {
+			return true
+		}
+		if (kl == "disused" || kl == "abandoned") && strings.EqualFold(strings.TrimSpace(v), "yes") {
+			return true
+		}
+		if strings.HasPrefix(kl, "disused:") || strings.HasPrefix(kl, "abandoned:") ||
+			strings.HasPrefix(kl, "was:") || strings.HasPrefix(kl, "closed:") {
+			return true
+		}
+	}
+	return false
+}
 
 func cleanDisplayName(s string) string {
 	s = strings.TrimSpace(s)
-	s = regexp.MustCompile(`(?i)\s*\((new!?|coming soon|closed|temporarily closed)\)\s*$`).ReplaceAllString(s, "")
+	if stripped := strings.TrimSpace(reNumberedCorpDBA.ReplaceAllString(s, "")); stripped != "" && stripped != s {
+		s = stripped
+	}
+	s = reCleanNameSuffix.ReplaceAllString(s, "")
+	if reTrailThe.MatchString(s) {
+		s = "The " + strings.TrimSpace(reTrailThe.ReplaceAllString(s, ""))
+	}
 	s = reSpaces.ReplaceAllString(s, " ")
 	return strings.TrimSpace(s)
 }
@@ -295,10 +435,10 @@ func normalizeName(s string) string {
 		if i == 0 && p == "the" && len(parts) > 1 {
 			continue
 		}
-		if i == len(parts)-1 && legalSuffixes[p] && len(parts) > 1 {
-			continue
-		}
 		kept = append(kept, p)
+	}
+	for len(kept) > 1 && legalSuffixes[kept[len(kept)-1]] {
+		kept = kept[:len(kept)-1]
 	}
 	if len(kept) >= 3 && kept[len(kept)-2] == "thunder" && kept[len(kept)-1] == "bay" {
 		kept = kept[:len(kept)-2]
@@ -331,15 +471,27 @@ func isCentroidPin(lat, lon float64) bool {
 }
 
 func parseStreetParts(addr string) (num, street, dir string) {
-	a := strings.ToLower(strings.TrimSpace(addr))
+	a := strings.ToLower(strings.TrimSpace(reParens.ReplaceAllString(addr, " ")))
 	if a == "" {
 		return "", "", ""
 	}
-	if idx := strings.Index(a, ","); idx != -1 {
-		a = a[:idx]
+	// Pick the first comma-separated segment that starts with a street/unit number,
+	// so venue-prefixed addresses like "Goods & Co. Market, 251 Red River Road, Unit #4" parse cleanly.
+	if strings.Contains(a, ",") {
+		segs := strings.Split(a, ",")
+		chosen := segs[0]
+		for _, seg := range segs {
+			t := strings.TrimSpace(reUnitPrefix.ReplaceAllString(strings.TrimSpace(seg), ""))
+			if reDashUnit.MatchString(t) || reStreetNum.MatchString(t) {
+				chosen = seg
+				break
+			}
+		}
+		a = strings.TrimSpace(chosen)
 	}
 	a = reUnitPrefix.ReplaceAllString(a, "")
 	a = reTrailUnit.ReplaceAllString(a, "")
+	a = reTrailCity.ReplaceAllString(a, "")
 	// Handle "217-105 May St N" -> street num is 105
 	if m := reDashUnit.FindStringSubmatch(a); len(m) >= 2 {
 		num = regexp.MustCompile(`\D`).ReplaceAllString(m[1], "")
@@ -353,12 +505,14 @@ func parseStreetParts(addr string) (num, street, dir string) {
 	a = reNonAlnum.ReplaceAllString(a, " ")
 	toks := strings.Fields(a)
 	var out []string
-	skip := map[string]bool{
+	streetTypes := map[string]bool{
 		"st": true, "street": true, "ave": true, "avenue": true, "rd": true, "road": true,
 		"dr": true, "drive": true, "blvd": true, "boulevard": true, "hwy": true, "highway": true,
 		"cres": true, "crescent": true, "crt": true, "court": true, "ct": true,
 		"pl": true, "place": true, "ln": true, "lane": true, "way": true, "trl": true, "trail": true,
 		"pkwy": true, "parkway": true, "cir": true, "circle": true,
+	}
+	unitSkip := map[string]bool{
 		"unit": true, "suite": true, "ste": true, "apt": true,
 	}
 	dirs := map[string]string{
@@ -370,13 +524,22 @@ func parseStreetParts(addr string) (num, street, dir string) {
 			dir = d
 			continue
 		}
-		if skip[t] {
+		if unitSkip[t] {
 			continue
 		}
 		if len(t) > 0 && unicode.IsDigit(rune(t[0])) && !strings.HasSuffix(t, "st") && !strings.HasSuffix(t, "nd") && !strings.HasSuffix(t, "rd") && !strings.HasSuffix(t, "th") {
 			continue
 		}
 		out = append(out, t)
+	}
+	// Strip trailing street-type suffix only when another street-name token remains,
+	// so streets literally named "Court St" or "Parkway Dr" keep "court" / "parkway".
+	for len(out) > 1 && streetTypes[out[len(out)-1]] {
+		out = out[:len(out)-1]
+	}
+	// Strip leading single-letter unit token like "408 A Donald St W" -> "donald".
+	if len(out) > 1 && len(out[0]) == 1 {
+		out = out[1:]
 	}
 	return num, strings.Join(out, " "), dir
 }
@@ -428,6 +591,34 @@ func tokenJaccard(a, b string) float64 {
 		return 0
 	}
 	return float64(inter) / float64(union)
+}
+
+// tokenSubsetMatch reports whether all tokens of the shorter normalized name appear as
+// whole tokens in the longer name, with at least one distinctive token (len >= 4).
+func tokenSubsetMatch(a, b string) bool {
+	ta := strings.Fields(a)
+	tb := strings.Fields(b)
+	if len(ta) == 0 || len(tb) == 0 {
+		return false
+	}
+	short, long := ta, tb
+	if len(short) > len(long) {
+		short, long = long, short
+	}
+	longSet := make(map[string]bool, len(long))
+	for _, t := range long {
+		longSet[t] = true
+	}
+	hasDistinctive := false
+	for _, t := range short {
+		if !longSet[t] {
+			return false
+		}
+		if len(t) >= 4 {
+			hasDistinctive = true
+		}
+	}
+	return hasDistinctive
 }
 
 func cleanURL(u string) string {
@@ -487,6 +678,7 @@ type RawRecord struct {
 	Lon                float64
 	HasCoords          bool
 	OvertureConfidence float64
+	BBBAccredited      bool
 }
 
 type Business struct {
@@ -511,6 +703,7 @@ type Business struct {
 	SourceURLs         map[string]string `json:"source_urls,omitempty"`
 	SourceCount        int               `json:"source_count"`
 	OvertureConfidence float64           `json:"overture_confidence,omitempty"`
+	bbbAccredited      bool
 	streetNum          string
 	streetName         string
 	streetDir          string
@@ -544,63 +737,101 @@ var overtureExcludeCats = map[string]bool{
 
 func mapGenericCategory(raw string, fallback string) string {
 	c := strings.ToLower(raw)
+	words := strings.FieldsFunc(c, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	hasWord := func(targets ...string) bool {
+		for _, w := range words {
+			for _, t := range targets {
+				if w == t {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	hasWordPrefix := func(prefixes ...string) bool {
+		for _, w := range words {
+			for _, p := range prefixes {
+				if strings.HasPrefix(w, p) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
 	switch {
-	case strings.Contains(c, "cannabis") || strings.Contains(c, "dispensary"):
+	case hasWordPrefix("cannabis", "dispensar"):
 		return "Cannabis"
-	case strings.Contains(c, "restaurant") || strings.Contains(c, "food") || strings.Contains(c, "dining") ||
-		strings.Contains(c, "cafe") || strings.Contains(c, "coffee") || strings.Contains(c, "bakery") ||
-		strings.Contains(c, "bar") || strings.Contains(c, "pub") || strings.Contains(c, "brewery") ||
-		strings.Contains(c, "pizza") || strings.Contains(c, "deli") || strings.Contains(c, "grocer") ||
-		strings.Contains(c, "alcohol") || strings.Contains(c, "liquor") || strings.Contains(c, "cater"):
-		return "Food & Drink"
-	case strings.Contains(c, "hotel") || strings.Contains(c, "motel") || strings.Contains(c, "lodg") ||
-		strings.Contains(c, "accommodat") || strings.Contains(c, "bed and breakfast") || strings.Contains(c, "inn") ||
-		strings.Contains(c, "campground"):
-		return "Accommodations"
-	case strings.Contains(c, "health") || strings.Contains(c, "medical") || strings.Contains(c, "dental") ||
-		strings.Contains(c, "dentist") || strings.Contains(c, "pharmacy") || strings.Contains(c, "clinic") ||
-		strings.Contains(c, "chiro") || strings.Contains(c, "physio") || strings.Contains(c, "optom") ||
-		strings.Contains(c, "vet") || strings.Contains(c, "therapy") || strings.Contains(c, "hospital") ||
-		strings.Contains(c, "long-term care") || strings.Contains(c, "retirement home") || strings.Contains(c, "mental health"):
-		return "Health & Wellness"
-	case strings.Contains(c, "salon") || strings.Contains(c, "barber") || strings.Contains(c, "spa") ||
-		strings.Contains(c, "beauty") || strings.Contains(c, "nail") || strings.Contains(c, "hair") ||
-		strings.Contains(c, "tattoo") || strings.Contains(c, "massage") || strings.Contains(c, "esthetics"):
+	case hasWord("barber", "barbers", "barbershop", "salon", "salons", "spa", "spas", "hair", "nails", "nail", "tattoo", "tattoos", "piercing", "massage", "esthetics", "aesthetics", "makeup", "brow", "brows", "lash", "lashes", "waxing", "tanning") ||
+		hasWordPrefix("beaut", "cosmet", "skincare", "esthetic") ||
+		strings.Contains(c, "skin_care") || strings.Contains(c, "skin care"):
 		return "Personal Care & Beauty"
-	case strings.Contains(c, "auto") || strings.Contains(c, "car ") || strings.Contains(c, "gas") ||
-		strings.Contains(c, "fuel") || strings.Contains(c, "tire") || strings.Contains(c, "truck") ||
-		strings.Contains(c, "mechanic") || strings.Contains(c, "towing") || strings.Contains(c, "collision"):
-		return "Automotive & Fuel"
-	case strings.Contains(c, "construct") || strings.Contains(c, "contract") || strings.Contains(c, "plumb") ||
-		strings.Contains(c, "electri") || strings.Contains(c, "hvac") || strings.Contains(c, "roof") ||
-		strings.Contains(c, "landscap") || strings.Contains(c, "mining") || strings.Contains(c, "industrial") ||
-		strings.Contains(c, "weld") || strings.Contains(c, "manufactur") || strings.Contains(c, "forestry") ||
-		strings.Contains(c, "drill") || strings.Contains(c, "excavat") || strings.Contains(c, "machine") ||
-		strings.Contains(c, "engineer") || strings.Contains(c, "trade"):
+	case hasWord("bar", "bars", "pub", "pubs", "cafe", "cafes", "deli", "delis", "pizza", "pizzeria", "liquor", "alcohol", "bistro", "diner", "eatery", "tavern", "bakeshop", "donut", "donuts", "seafood", "grill", "kitchen", "steakhouse", "shawarma", "momo", "wing", "wings", "noodle", "noodles", "butcher", "butchers", "cook", "cooks", "chef", "chefs", "supermarket", "starbucks", "kfc", "popeyes", "domino", "osmow", "osmows") ||
+		(hasWord("subway") && !strings.Contains(c, "subway operator")) ||
+		hasWordPrefix("restaurant", "food", "dining", "coffee", "baker", "brew", "grocer", "cater", "sushi", "taco", "burger", "sandwich", "mcdonald", "wendy") ||
+		strings.Contains(c, "ice cream") || strings.Contains(c, "dairy queen") || strings.Contains(c, "tim horton") ||
+		strings.Contains(c, "robin's") || strings.Contains(c, "robins donut") || strings.Contains(c, "little caesars") ||
+		strings.Contains(c, "burger king") || strings.Contains(c, "taco bell") || strings.Contains(c, "butcher_shop"):
+		return "Food & Drink"
+	case hasWord("hotel", "hotels", "motel", "motels", "inn", "inns", "resort", "resorts", "campground", "campgrounds", "hostel") ||
+		hasWordPrefix("lodg", "accommodat") || strings.Contains(c, "bed and breakfast"):
+		return "Accommodations"
+	case hasWord("vet", "vets", "clinic", "clinics", "hospital", "hospitals", "pharmacy", "pharmacies", "drugstore", "drugstores", "doctor", "doctors", "nurse", "nursing", "counselling", "counseling", "homecare") ||
+		hasWordPrefix("health", "medical", "dental", "dentist", "chiro", "physio", "optom", "veterinar", "therap", "hearing") ||
+		strings.Contains(c, "long-term care") || strings.Contains(c, "retirement home") || strings.Contains(c, "retirement_home") || strings.Contains(c, "home care"):
+		return "Health & Wellness"
+	case hasWord("hvac", "trade", "trades", "timber", "lumber", "concrete", "asphalt", "steel", "heating", "cooling", "painting", "painter", "drywall", "flooring", "siding", "fencing", "fence", "carpenter", "fireplace", "countertop", "insulation", "glazing", "demolition", "crane", "septic", "logging", "automation") ||
+		hasWordPrefix("construct", "contract", "plumb", "electri", "roof", "landscap", "mining", "industrial", "weld", "manufactur", "forestry", "drill", "excavat", "machin", "engineer", "carpentr", "masonry", "paving", "millwright", "renovat", "remodel", "fabricat") ||
+		strings.Contains(c, "oil and gas") || strings.Contains(c, "building_supply") || strings.Contains(c, "building supply") ||
+		strings.Contains(c, "window_supplier") || strings.Contains(c, "tree_service") || strings.Contains(c, "metal_fabricator") ||
+		strings.Contains(c, "countertop_installation") || strings.Contains(c, "fireplace_service"):
 		return "Trades & Construction"
-	case strings.Contains(c, "bank") || strings.Contains(c, "financ") || strings.Contains(c, "insur") ||
-		strings.Contains(c, "real estate") || strings.Contains(c, "mortgage") || strings.Contains(c, "account") ||
-		strings.Contains(c, "tax") || strings.Contains(c, "invest"):
+	case hasWord("car", "cars", "vehicle", "vehicles", "rv", "gas", "fuel", "tire", "tires", "towing", "tow", "mechanic", "mechanics", "collision", "automotive", "auto", "shell", "petro", "esso", "ultramar", "motorcycle", "powersports") ||
+		hasWordPrefix("automot", "autobody", "autoglass", "motor", "diesel", "muffler", "brake", "transmission", "radiator", "lube", "fueling") ||
+		strings.Contains(c, "oil_change") || strings.Contains(c, "oil change") || strings.Contains(c, "car wash") || strings.Contains(c, "car_wash") || strings.Contains(c, "recreation_vehicle"):
+		return "Automotive & Fuel"
+	case hasWord("bank", "banks", "banking", "tax", "taxes", "cpa", "wealth", "credit", "trust", "trusts", "realty", "realtor", "realtors", "apartment", "apartments") ||
+		hasWordPrefix("financ", "insur", "mortgage", "account", "investment", "investor", "investing", "bookkeep", "payday") ||
+		strings.Contains(c, "real estate") || strings.Contains(c, "real_estate") || strings.Contains(c, "property_management") ||
+		strings.Contains(c, "property management") || strings.Contains(c, "money_transfer") || strings.Contains(c, "check_cashing"):
 		return "Finance & Real Estate"
-	case strings.Contains(c, "art") || strings.Contains(c, "fitness") || strings.Contains(c, "gym") ||
-		strings.Contains(c, "entertain") || strings.Contains(c, "recreat") || strings.Contains(c, "sport") ||
-		strings.Contains(c, "gallery") || strings.Contains(c, "theatre") || strings.Contains(c, "golf") ||
-		strings.Contains(c, "yoga") || strings.Contains(c, "dance") || strings.Contains(c, "craft") ||
-		strings.Contains(c, "music") || strings.Contains(c, "bowling") || strings.Contains(c, "cinema"):
+	case hasWord("art", "arts", "gym", "gyms", "golf", "yoga", "dance", "music", "bowling", "cinema", "theatre", "theatres", "theater", "theaters", "gallery", "galleries", "museum", "museums", "craft", "crafts", "trampoline", "coach", "coaches") ||
+		hasWordPrefix("artist", "fitness", "entertain", "recreat", "sport", "athlet", "martial", "pilates", "studio"):
 		return "Arts, Fitness & Recreation"
-	case strings.Contains(c, "shop") || strings.Contains(c, "retail") || strings.Contains(c, "cloth") ||
-		strings.Contains(c, "store") || strings.Contains(c, "boutique") || strings.Contains(c, "decor") ||
-		strings.Contains(c, "furniture") || strings.Contains(c, "jewel") || strings.Contains(c, "florist") ||
-		strings.Contains(c, "book") || strings.Contains(c, "gift") || strings.Contains(c, "hardware"):
+	case hasWord("shop", "shops", "store", "stores", "retail", "retailing", "boutique", "decor", "furniture", "florist", "book", "books", "gift", "gifts", "hardware", "apparel", "footwear", "fashion", "dollarama", "walmart", "costco", "winners", "marshalls", "convenience", "variety") ||
+		hasWordPrefix("cloth", "jewel", "sporting", "supply", "supplies", "outlet", "mart") ||
+		strings.Contains(c, "circle k") || strings.Contains(c, "circlek") || strings.Contains(c, "dollar tree") || strings.Contains(c, "giant tiger"):
 		return "Retail & Shopping"
-	case strings.Contains(c, "law") || strings.Contains(c, "legal") || strings.Contains(c, "consult") ||
-		strings.Contains(c, "market") || strings.Contains(c, "media") || strings.Contains(c, "software") ||
-		strings.Contains(c, "tech") || strings.Contains(c, "architect") || strings.Contains(c, "design") ||
-		strings.Contains(c, "print") || strings.Contains(c, "security") || strings.Contains(c, "professional"):
+	case hasWord("law", "legal", "lawyer", "lawyers", "media", "software", "tech", "print", "printing", "security", "investigation", "investigations", "consulting", "consultant", "photography", "photographer", "photographers", "photo", "videography", "trucking", "freight", "hauling", "logistics", "courier") ||
+		hasWordPrefix("consult", "market", "architect", "design", "professional", "advis", "communicat", "advertis", "recruit", "staffing"):
 		return "Professional Services"
+	case hasWord("nonprofit", "charity", "charities", "foundation", "association", "society", "daycare", "childcare", "laundromat", "laundry", "storage", "warehousing", "funeral", "taxi", "cab", "cabs", "limo", "shuttle", "kennel", "travel") ||
+		strings.Contains(c, "non_profit") || strings.Contains(c, "non-profit") || strings.Contains(c, "child_care") ||
+		strings.Contains(c, "day_care") || strings.Contains(c, "government_education") || strings.Contains(c, "personal_services") ||
+		strings.Contains(c, "home_service") || strings.Contains(c, "dry clean") || strings.Contains(c, "dry_clean") ||
+		strings.Contains(c, "driving school") || strings.Contains(c, "driving_school") || strings.Contains(c, "pet grooming") ||
+		strings.Contains(c, "bus drivers") || strings.Contains(c, "transit operators"):
+		return "Other Services"
 	default:
 		return fallback
 	}
+}
+
+// mapCategoryWithName maps rawCat first; if rawCat is generic/empty or doesn't match
+// a specific category, it classifies from the business name before using fallback.
+func mapCategoryWithName(rawCat, name, fallback string) string {
+	rc := strings.ToLower(strings.TrimSpace(rawCat))
+	if rc == "" || rc == "professional_services" || rc == "business_services" || rc == "personal_services" || rc == "other" {
+		if cat := mapGenericCategory(name, ""); cat != "" {
+			return cat
+		}
+	}
+	if cat := mapGenericCategory(rawCat, ""); cat != "" {
+		return cat
+	}
+	return mapGenericCategory(name, fallback)
 }
 
 func mapOvertureCategory(h0, cat string) (string, bool) {
@@ -613,7 +844,10 @@ func mapOvertureCategory(h0, cat string) (string, bool) {
 		return "", false
 	}
 	if h0 == "education" {
-		keepEdu := []string{"driving", "music", "tutoring", "flight", "dance", "cooking", "art", "first_aid", "specialty", "language", "martial", "swim", "preschool", "childcare", "day_care"}
+		if strings.Contains(c, "music") || strings.Contains(c, "dance") || strings.Contains(c, "art") || strings.Contains(c, "martial") || strings.Contains(c, "swim") {
+			return "Arts, Fitness & Recreation", true
+		}
+		keepEdu := []string{"driving", "tutoring", "flight", "cooking", "first_aid", "specialty", "language", "preschool", "childcare", "day_care"}
 		ok := false
 		for _, kw := range keepEdu {
 			if strings.Contains(c, kw) {
@@ -628,6 +862,23 @@ func mapOvertureCategory(h0, cat string) (string, bool) {
 	}
 	if strings.Contains(c, "cannabis") || strings.Contains(c, "dispensary") {
 		return "Cannabis", true
+	}
+	// Specific Overture subcategory overrides before broad h0 buckets
+	switch {
+	case strings.Contains(c, "pharmacy") || strings.Contains(c, "drugstore") || strings.Contains(c, "hearing_aid") || strings.Contains(c, "retirement_home"):
+		return "Health & Wellness", true
+	case strings.Contains(c, "auto_dealer") || strings.Contains(c, "auto_parts") || strings.Contains(c, "fueling_station") || strings.Contains(c, "gas_station") || strings.Contains(c, "towing") || strings.Contains(c, "motorcycle_dealer") || strings.Contains(c, "oil_change") || strings.Contains(c, "recreation_vehicle"):
+		return "Automotive & Fuel", true
+	case strings.Contains(c, "grocery_store") || strings.Contains(c, "supermarket") || strings.Contains(c, "liquor_store") || strings.Contains(c, "beer_store") || strings.Contains(c, "butcher_shop"):
+		return "Food & Drink", true
+	case strings.Contains(c, "building_supply") || strings.Contains(c, "contractor") || strings.Contains(c, "metal_fabricator") || strings.Contains(c, "window_supplier") || strings.Contains(c, "fireplace") || strings.Contains(c, "carpenter") || strings.Contains(c, "tree_service") || strings.Contains(c, "countertop") || c == "painting":
+		return "Trades & Construction", true
+	case strings.Contains(c, "real_estate") || strings.Contains(c, "property_management") || strings.Contains(c, "check_cashing") || strings.Contains(c, "payday") || strings.Contains(c, "money_transfer") || c == "trusts" || c == "apartment":
+		return "Finance & Real Estate", true
+	case strings.Contains(c, "skin_care") || strings.Contains(c, "makeup"):
+		return "Personal Care & Beauty", true
+	case strings.Contains(c, "non_profit") || strings.Contains(c, "storage_facility") || strings.Contains(c, "funeral") || strings.Contains(c, "child_care") || strings.Contains(c, "day_care") || strings.Contains(c, "laundromat") || strings.Contains(c, "government_education") || strings.Contains(c, "warehousing") || c == "home_service" || c == "personal_services":
+		return "Other Services", true
 	}
 	switch h0 {
 	case "food_and_drink":
@@ -736,13 +987,17 @@ func loadOverture(path string, areas []NamedArea, geo *Geocoder) ([]RawRecord, m
 	stats["raw"] = len(rows)
 	var out []RawRecord
 	for _, r := range rows {
+		if isClosedOrComingSoonName(r.Name) {
+			stats["not_open"]++
+			continue
+		}
 		name := cleanDisplayName(r.Name)
 		if name == "" {
 			stats["no_name"]++
 			continue
 		}
 		nn := normalizeName(name)
-		if defunctNames[nn] || strings.HasPrefix(strings.ToLower(name), "former ") {
+		if defunctNames[nn] {
 			stats["defunct"]++
 			continue
 		}
@@ -786,6 +1041,11 @@ func loadOverture(path string, areas []NamedArea, geo *Geocoder) ([]RawRecord, m
 		if !ok {
 			stats["excluded_non_business"]++
 			continue
+		}
+		if (r.Category == "" || r.Category == "professional_services" || r.Category == "professional_service" || h0 == "services_and_business") && (top == "Professional Services" || top == "Other Services") {
+			if fromName := mapGenericCategory(name, ""); fromName != "" {
+				top = fromName
+			}
 		}
 		out = append(out, RawRecord{
 			Source:             "overture",
@@ -837,8 +1097,13 @@ func loadOSM(path string, areas []NamedArea) ([]RawRecord, map[string]int, error
 	stats["raw"] = len(doc.Elements)
 	var out []RawRecord
 	for _, el := range doc.Elements {
+		if isOSMClosed(el.Tags) || isClosedOrComingSoonName(el.Tags["name"]) {
+			stats["not_open"]++
+			continue
+		}
 		name := cleanDisplayName(el.Tags["name"])
-		if name == "" || defunctNames[normalizeName(name)] {
+		nn := normalizeName(name)
+		if name == "" || defunctNames[nn] || osmPlaceholderNames[nn] {
 			continue
 		}
 		lat, lon := el.Lat, el.Lon
@@ -1041,13 +1306,14 @@ func loadOntarioChildcare(path string) ([]RawRecord, map[string]int, error) {
 	}
 	var doc struct {
 		Records []struct {
-			SiteName   string `json:"Child Care Site Name"`
-			Status     string `json:"Licence Status"`
-			StreetNum  any    `json:"Street Number"`
-			StreetName string `json:"Street Name"`
-			StreetType string `json:"Street Type"`
-			City       string `json:"City"`
-			PostalCode string `json:"Postal Code"`
+			SiteName    string `json:"Child Care Site Name"`
+			Status      string `json:"Licence Status"`
+			ClosureDate string `json:"Closure or Termination Date"`
+			StreetNum   any    `json:"Street Number"`
+			StreetName  string `json:"Street Name"`
+			StreetType  string `json:"Street Type"`
+			City        string `json:"City"`
+			PostalCode  string `json:"Postal Code"`
 		} `json:"records"`
 	}
 	if err := json.Unmarshal(b, &doc); err != nil {
@@ -1056,6 +1322,10 @@ func loadOntarioChildcare(path string) ([]RawRecord, map[string]int, error) {
 	stats["raw"] = len(doc.Records)
 	var out []RawRecord
 	for _, r := range doc.Records {
+		if !strings.EqualFold(strings.TrimSpace(r.Status), "Active") || strings.TrimSpace(r.ClosureDate) != "" {
+			stats["not_open"]++
+			continue
+		}
 		if !isValidCityLocality(r.City) || strings.TrimSpace(r.SiteName) == "" {
 			continue
 		}
@@ -1106,6 +1376,10 @@ func loadJustTheMenuRich(path string) ([]RawRecord, map[string]int, error) {
 	stats["raw"] = len(rows)
 	var out []RawRecord
 	for _, r := range rows {
+		if isClosedOrComingSoonName(r.Name) || isClosedOrComingSoonName(r.NameClean) {
+			stats["not_open"]++
+			continue
+		}
 		name := cleanDisplayName(r.NameClean)
 		if name == "" {
 			name = cleanDisplayName(r.Name)
@@ -1203,7 +1477,7 @@ func loadGeoDir(path, source, fallbackCat string, areas []NamedArea) ([]RawRecor
 			SourceURL:   r.URL,
 			Name:        name,
 			RawCategory: rawCat,
-			TopCategory: mapGenericCategory(rawCat, fallbackCat),
+			TopCategory: mapGenericCategory(rawCat+" "+name, fallbackCat),
 			Address:     strings.TrimSpace(r.Street),
 			Locality:    strings.TrimSpace(r.City),
 			Postcode:    strings.TrimSpace(r.PostalCode),
@@ -1249,7 +1523,7 @@ func loadFWBIA(path string, areas []NamedArea) ([]RawRecord, map[string]int, err
 			SourceURL:     r.URL,
 			Name:          name,
 			RawCategory:   strings.Join(r.Categories, ", "),
-			TopCategory:   mapGenericCategory(strings.Join(r.Categories, ", "), "Other Services"),
+			TopCategory:   mapCategoryWithName(strings.Join(r.Categories, ", "), name, "Other Services"),
 			Address:       strings.TrimSpace(r.Address),
 			Phone:         cleanPhone(r.Phone),
 			Website:       cleanURL(r.Website),
@@ -1283,6 +1557,7 @@ func loadBBB(path string, areas []NamedArea) ([]RawRecord, map[string]bool, map[
 		PrimaryCategory string `json:"primary_category"`
 		Lat             any    `json:"lat"`
 		Lon             any    `json:"lon"`
+		BBBAccredited   bool   `json:"bbb_accredited"`
 		OutOfBusiness   bool   `json:"out_of_business"`
 	}
 	if err := json.Unmarshal(b, &rows); err != nil {
@@ -1310,18 +1585,19 @@ func loadBBB(path string, areas []NamedArea) ([]RawRecord, map[string]bool, map[
 			hasC = true
 		}
 		out = append(out, RawRecord{
-			Source:      "bbb",
-			SourceURL:   r.URL,
-			Name:        name,
-			RawCategory: r.PrimaryCategory,
-			TopCategory: mapGenericCategory(r.PrimaryCategory, "Professional Services"),
-			Address:     strings.TrimSpace(r.Address),
-			Locality:    r.City,
-			Postcode:    strings.TrimSpace(r.PostalCode),
-			Phone:       cleanPhone(r.Phone),
-			Lat:         lat,
-			Lon:         lon,
-			HasCoords:   hasC,
+			Source:        "bbb",
+			SourceURL:     r.URL,
+			Name:          name,
+			RawCategory:   r.PrimaryCategory,
+			TopCategory:   mapCategoryWithName(r.PrimaryCategory, name, "Professional Services"),
+			Address:       strings.TrimSpace(r.Address),
+			Locality:      r.City,
+			Postcode:      strings.TrimSpace(r.PostalCode),
+			Phone:         cleanPhone(r.Phone),
+			Lat:           lat,
+			Lon:           lon,
+			HasCoords:     hasC,
+			BBBAccredited: r.BBBAccredited,
 		})
 	}
 	stats["kept"] = len(out)
@@ -1360,7 +1636,7 @@ func loadThunderBayLocal(path string) ([]RawRecord, map[string]int, error) {
 			SourceURL:   r.PageURL,
 			Name:        name,
 			RawCategory: r.Subcategory,
-			TopCategory: mapGenericCategory(r.Category+" "+r.Subcategory, "Retail & Shopping"),
+			TopCategory: mapCategoryWithName(name, r.Category+" "+r.Subcategory, "Retail & Shopping"),
 			Website:     cleanURL(r.Website),
 		})
 	}
@@ -1368,11 +1644,17 @@ func loadThunderBayLocal(path string) ([]RawRecord, map[string]int, error) {
 	return out, stats, nil
 }
 
-func loadRCIP(path string) ([]RawRecord, map[string]int, error) {
+var (
+	reCorpNumPrefix = regexp.MustCompile(`(?i)^(\d{5,})\s+(?:ontarion?|canada)\b`)
+	reNOCCodePrefix = regexp.MustCompile(`^\d{4,5}\s*-\s*`)
+)
+
+func loadRCIP(path string) ([]RawRecord, map[string]string, map[string]int, error) {
 	stats := map[string]int{}
+	corpToDBA := map[string]string{}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return nil, stats, err
+		return nil, corpToDBA, stats, err
 	}
 	var doc struct {
 		URL       string `json:"url"`
@@ -1383,7 +1665,7 @@ func loadRCIP(path string) ([]RawRecord, map[string]int, error) {
 		} `json:"employers"`
 	}
 	if err := json.Unmarshal(b, &doc); err != nil {
-		return nil, stats, err
+		return nil, corpToDBA, stats, err
 	}
 	stats["raw"] = len(doc.Employers)
 	rcipURL := doc.URL
@@ -1392,6 +1674,23 @@ func loadRCIP(path string) ([]RawRecord, map[string]int, error) {
 	}
 	var out []RawRecord
 	for _, e := range doc.Employers {
+		// Record numbered-corp -> DBA mappings even for excluded_2026 rows (names are accurate)
+		// so LMIA numbered-company records can resolve to their real operating name.
+		if m := reCorpNumPrefix.FindStringSubmatch(strings.TrimSpace(e.Name)); len(m) >= 2 {
+			if dba := strings.TrimSpace(reNumberedCorpDBA.ReplaceAllString(strings.TrimSpace(e.Name), "")); dba != "" && dba != strings.TrimSpace(e.Name) {
+				corpToDBA[m[1]] = cleanDisplayName(dba)
+			}
+		}
+		if e.Status == "excluded_2026" {
+			// Employers excluded from 2026 RCIP — also CEDC's PDF shifted the address column
+			// up by 1 row across this entire section, causing wrong pins and unmerged duplicates.
+			stats["excluded_2026"]++
+			continue
+		}
+		if isClosedOrComingSoonName(e.Name) {
+			stats["not_open"]++
+			continue
+		}
 		name := cleanDisplayName(e.Name)
 		if name == "" {
 			continue
@@ -1406,10 +1705,10 @@ func loadRCIP(path string) ([]RawRecord, map[string]int, error) {
 		})
 	}
 	stats["kept"] = len(out)
-	return out, stats, nil
+	return out, corpToDBA, stats, nil
 }
 
-func loadLMIA(path string) ([]RawRecord, map[string]int, error) {
+func loadLMIA(path string, corpToDBA map[string]string) ([]RawRecord, map[string]int, error) {
 	stats := map[string]int{}
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -1440,6 +1739,15 @@ func loadLMIA(path string) ([]RawRecord, map[string]int, error) {
 		}
 		return 0
 	}
+	type lmiaRowOut struct {
+		Quarter     string `json:"quarter"`
+		Stream      string `json:"stream"`
+		Occupation  string `json:"occupation"`
+		LMIAs       int    `json:"approved_lmias"`
+		Positions   int    `json:"approved_positions"`
+		RawEmployer string `json:"raw_employer,omitempty"`
+		Address     string `json:"address,omitempty"`
+	}
 	type agg struct {
 		name      string
 		addr      string
@@ -1448,12 +1756,20 @@ func loadLMIA(path string) ([]RawRecord, map[string]int, error) {
 		quarters  map[string]bool
 		streams   map[string]bool
 		occs      map[string]bool
+		rows      []lmiaRowOut
 	}
 	byEmp := map[string]*agg{}
 	for _, r := range doc.Records {
-		name := cleanDisplayName(r.Employer)
+		rawName := cleanDisplayName(r.Employer)
+		name := rawName
 		if name == "" {
 			continue
+		}
+		// Resolve pure numbered companies to their known operating DBA name when available
+		if m := reCorpNumPrefix.FindStringSubmatch(name); len(m) >= 2 {
+			if dba, ok := corpToDBA[m[1]]; ok && dba != "" {
+				name = dba
+			}
 		}
 		k := normalizeName(name)
 		a, ok := byEmp[k]
@@ -1467,8 +1783,10 @@ func loadLMIA(path string) ([]RawRecord, map[string]int, error) {
 			}
 			byEmp[k] = a
 		}
-		a.lmias += toInt(r.LMIAs)
-		a.positions += toInt(r.Positions)
+		rl := toInt(r.LMIAs)
+		rp := toInt(r.Positions)
+		a.lmias += rl
+		a.positions += rp
 		if r.Quarter != "" {
 			a.quarters[r.Quarter] = true
 		}
@@ -1478,6 +1796,19 @@ func loadLMIA(path string) ([]RawRecord, map[string]int, error) {
 		if r.Occ != "" {
 			a.occs[r.Occ] = true
 		}
+		rawEmp := ""
+		if rawName != name {
+			rawEmp = rawName
+		}
+		a.rows = append(a.rows, lmiaRowOut{
+			Quarter:     strings.TrimSpace(r.Quarter),
+			Stream:      strings.TrimSpace(r.Stream),
+			Occupation:  strings.TrimSpace(r.Occ),
+			LMIAs:       rl,
+			Positions:   rp,
+			RawEmployer: rawEmp,
+			Address:     strings.TrimSpace(r.Address),
+		})
 	}
 	mapKeys := func(m map[string]bool) []string {
 		var ks []string
@@ -1487,30 +1818,139 @@ func loadLMIA(path string) ([]RawRecord, map[string]int, error) {
 		sort.Strings(ks)
 		return ks
 	}
-	var out []RawRecord
+	reSlug := regexp.MustCompile(`[^a-z0-9]+`)
+	slugCounts := map[string]int{}
+	makeSlug := func(name string) string {
+		s := strings.Trim(reSlug.ReplaceAllString(strings.ToLower(name), "-"), "-")
+		if s == "" {
+			s = "employer"
+		}
+		slugCounts[s]++
+		if slugCounts[s] > 1 {
+			return fmt.Sprintf("%s-%d", s, slugCounts[s])
+		}
+		return s
+	}
+
+	// Deterministic sort before assigning slugs so anchors stay stable across rebuilds
+	var aggs []*agg
 	for _, a := range byEmp {
+		aggs = append(aggs, a)
+	}
+	sort.Slice(aggs, func(i, j int) bool {
+		return strings.ToLower(aggs[i].name) < strings.ToLower(aggs[j].name)
+	})
+
+	type lmiaEmployerOut struct {
+		Slug              string       `json:"slug"`
+		Name              string       `json:"name"`
+		Address           string       `json:"address,omitempty"`
+		ApprovedLMIAs     int          `json:"approved_lmias"`
+		ApprovedPositions int          `json:"approved_positions"`
+		Quarters          []string     `json:"quarters"`
+		Rows              []lmiaRowOut `json:"rows"`
+	}
+	type lmiaQuarterOut struct {
+		Quarter     string `json:"quarter"`
+		ResourceURL string `json:"resource_url"`
+		DownloadURL string `json:"download_url"`
+	}
+	type lmiaPublicDoc struct {
+		DatasetURL string            `json:"dataset_url"`
+		Quarters   []lmiaQuarterOut  `json:"quarters"`
+		Employers  []lmiaEmployerOut `json:"employers"`
+	}
+
+	var pubEmployers []lmiaEmployerOut
+	var out []RawRecord
+	for _, a := range aggs {
 		// Extract street address if present before ", Thunder Bay"
 		street := a.addr
 		if strings.HasPrefix(strings.ToLower(street), "thunder bay") {
 			street = ""
 		}
+		occs := mapKeys(a.occs)
+		var cleanOccs []string
+		for _, o := range occs {
+			c := strings.TrimSpace(reNOCCodePrefix.ReplaceAllString(o, ""))
+			if c != "" {
+				cleanOccs = append(cleanOccs, c)
+			}
+		}
+		occSummary := strings.Join(cleanOccs, ", ")
+		quarters := mapKeys(a.quarters)
+		slug := makeSlug(a.name)
+		sort.Slice(a.rows, func(i, j int) bool {
+			if a.rows[i].Quarter != a.rows[j].Quarter {
+				return a.rows[i].Quarter > a.rows[j].Quarter
+			}
+			return a.rows[i].Occupation < a.rows[j].Occupation
+		})
+		pubEmployers = append(pubEmployers, lmiaEmployerOut{
+			Slug:              slug,
+			Name:              a.name,
+			Address:           a.addr,
+			ApprovedLMIAs:     a.lmias,
+			ApprovedPositions: a.positions,
+			Quarters:          quarters,
+			Rows:              a.rows,
+		})
 		out = append(out, RawRecord{
 			Source:      "lmia",
-			SourceURL:   "https://open.canada.ca/data/en/dataset/90fed587-1364-4f33-a9ee-208181dc0b97",
+			SourceURL:   "/business/lmia#" + slug,
 			Name:        a.name,
-			TopCategory: mapGenericCategory(a.name, "Other Services"),
+			RawCategory: occSummary,
+			TopCategory: mapCategoryWithName(a.name, occSummary, "Other Services"),
 			Address:     street,
 			LMIA: &LMIASummary{
 				ApprovedLMIAs:     a.lmias,
 				ApprovedPositions: a.positions,
-				Quarters:          mapKeys(a.quarters),
+				Quarters:          quarters,
 				Streams:           mapKeys(a.streams),
-				Occupations:       mapKeys(a.occs),
+				Occupations:       occs,
 			},
 		})
 	}
+
+	var pubQuarters []lmiaQuarterOut
+	for q, id := range lmiaQuarterResourceIDs {
+		pubQuarters = append(pubQuarters, lmiaQuarterOut{
+			Quarter:     q,
+			ResourceURL: lmiaDatasetURL + "/resource/" + id,
+			DownloadURL: fmt.Sprintf("https://open.canada.ca/data/dataset/90fed587-1364-4f33-a9ee-208181dc0b97/resource/%s/download/tfwp_%s_pos_en.xlsx", id, strings.ToLower(q)),
+		})
+	}
+	sort.Slice(pubQuarters, func(i, j int) bool {
+		return pubQuarters[i].Quarter > pubQuarters[j].Quarter
+	})
+	if jb, err := json.Marshal(lmiaPublicDoc{
+		DatasetURL: lmiaDatasetURL,
+		Quarters:   pubQuarters,
+		Employers:  pubEmployers,
+	}); err == nil {
+		_ = os.MkdirAll("static/businesses", 0755)
+		_ = os.WriteFile("static/businesses/lmia.json", jb, 0644)
+	}
+
 	stats["kept"] = len(out)
 	return out, stats, nil
+}
+
+const lmiaDatasetURL = "https://open.canada.ca/data/en/dataset/90fed587-1364-4f33-a9ee-208181dc0b97"
+
+// lmiaQuarterResourceIDs maps each ESDC Positive LMIA quarter (English XLSX) to
+// its specific Open Canada resource page so cards deep-link to the exact document.
+var lmiaQuarterResourceIDs = map[string]string{
+	"2024Q1": "049928ce-0e7f-480b-9983-f5fa46f612ae",
+	"2024Q2": "56aba012-5b4a-4628-8398-b0d433a6d08f",
+	"2024Q3": "78fc6fae-db4f-46c5-b3de-0a9cd7795c6b",
+	"2024Q4": "36d1f9d3-9906-4079-8741-c55bf539de3b",
+	"2025Q1": "f995383c-800e-46dd-92fa-a06ec7a9a706",
+	"2025Q2": "fbfda891-5327-4e01-927e-0e0dd580d304",
+	"2025Q3": "3b7a821b-becc-4d96-9e39-0c2849f90c50",
+	"2025Q4": "06512c1b-d4a7-413f-bc1e-fc38de9f9aca",
+	"2026Q1": "4ee7a4e0-ffc3-47af-94e7-30929d1eeb67",
+	"2026Q2": "2b94f80d-fa27-4d2e-9b90-6f67fe69bf50",
 }
 
 func loadChamber(path string, areas []NamedArea) ([]RawRecord, map[string]int, error) {
@@ -1574,7 +2014,7 @@ func loadChamber(path string, areas []NamedArea) ([]RawRecord, map[string]int, e
 			SourceURL:   fmt.Sprintf("https://www.tbchamber.ca/member-directory/%s/%s", r.ID, slug),
 			Name:        cleanDisplayName(r.Name),
 			RawCategory: strings.ToLower(rawCat),
-			TopCategory: mapGenericCategory(rawCat, "Professional Services"),
+			TopCategory: mapCategoryWithName(rawCat, r.Name, "Professional Services"),
 			Address:     addr,
 			Locality:    city,
 			Postcode:    pc,
@@ -1632,11 +2072,243 @@ func loadLocalSimple(path, source, defaultCat, neighbourhood string, skipNames m
 			SourceURL:     srcURL,
 			Name:          name,
 			RawCategory:   r.Category,
-			TopCategory:   mapGenericCategory(r.Category, defaultCat),
+			TopCategory:   mapCategoryWithName(r.Category, name, defaultCat),
 			Address:       strings.TrimSpace(r.Address),
 			Phone:         cleanPhone(r.Phone),
 			Website:       cleanURL(r.Website),
 			Neighbourhood: nb,
+		})
+	}
+	stats["kept"] = len(out)
+	return out, stats, nil
+}
+
+func loadFedCorps(path string) ([]RawRecord, map[string]int, error) {
+	stats := map[string]int{}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, stats, err
+	}
+	var doc struct {
+		URL     string `json:"url"`
+		Records []struct {
+			CorpNum      string `json:"Corporation number"`
+			Name         string `json:"Corporate name - form 1"`
+			Status       string `json:"Status"`
+			StatusDetail string `json:"Status Detail"`
+			AnnivDate    string `json:"Anniversary date"`
+			LastFiling   string `json:"Year of last annual filing"`
+			Street       string `json:"Street"`
+			City         string `json:"City/town"`
+			Postcode     string `json:"Postal code"`
+		} `json:"records"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return nil, stats, err
+	}
+	stats["raw"] = len(doc.Records)
+
+	reNumbered := regexp.MustCompile(`(?i)^\d{4,}\s*\(?(canada|ontario)\)?\b`)
+	reShell := regexp.MustCompile(`(?i)\b(holdings?|investments?|ventures?|enterprises?|capital|properties|property|estates?|trust|professional\s+corp|prof\.?\s*corp|equities|assets|developments?)\b`)
+	reShortShell := regexp.MustCompile(`(?i)^[a-z0-9]{1,4}\s+(inc|ltd|corp|limited|corporation)\.?$`)
+
+	cleanCorpName := func(s string) string {
+		s = cleanDisplayName(s)
+		// Convert ALL-CAPS legal names to readable Title Case while keeping short acronyms/suffixes tidy
+		if s == strings.ToUpper(s) && len(s) > 4 {
+			words := strings.Fields(s)
+			for i, w := range words {
+				wl := strings.ToLower(w)
+				switch wl {
+				case "inc.", "inc", "ltd.", "ltd", "corp.", "corp", "co.", "co", "mfg.", "mfg", "g.p.", "llp", "lp":
+					if wl == "llp" || wl == "lp" || wl == "g.p." {
+						words[i] = strings.ToUpper(w)
+					} else {
+						words[i] = strings.ToUpper(wl[:1]) + wl[1:]
+					}
+				case "and", "of", "the", "in", "on", "at", "for", "to", "&":
+					if i > 0 {
+						words[i] = wl
+					} else {
+						words[i] = strings.ToUpper(wl[:1]) + wl[1:]
+					}
+				default:
+					if len(w) <= 3 && !strings.ContainsAny(wl, "aeiouy") {
+						words[i] = strings.ToUpper(w)
+					} else {
+						words[i] = strings.ToUpper(wl[:1]) + wl[1:]
+					}
+				}
+			}
+			s = strings.Join(words, " ")
+		}
+		return s
+	}
+
+	var out []RawRecord
+	for _, r := range doc.Records {
+		if !strings.EqualFold(strings.TrimSpace(r.Status), "Active") || strings.TrimSpace(r.StatusDetail) != "" {
+			stats["not_open"]++
+			continue
+		}
+		filing := strings.TrimSpace(r.LastFiling)
+		anniv := strings.TrimSpace(r.AnnivDate)
+		if filing < "2024" && anniv < "2025-01-01" {
+			stats["stale"]++
+			continue
+		}
+		if !isValidCityLocality(r.City) || !isValidCityPostcode(r.Postcode) {
+			stats["outside_city"]++
+			continue
+		}
+		rawName := strings.TrimSpace(r.Name)
+		if rawName == "" || isClosedOrComingSoonName(rawName) {
+			stats["not_open"]++
+			continue
+		}
+		if reNumbered.MatchString(rawName) || reShell.MatchString(rawName) || reShortShell.MatchString(rawName) {
+			stats["excluded_shell"]++
+			continue
+		}
+		name := cleanCorpName(rawName)
+		if isDefunctBrand(normalizeName(name)) {
+			stats["defunct"]++
+			continue
+		}
+		srcURL := doc.URL
+		if cn := strings.TrimSpace(r.CorpNum); cn != "" {
+			srcURL = fmt.Sprintf("https://ised-isde.canada.ca/cc/lgcy/fdrlCrpDtls.html?corpId=%s", cn)
+		}
+		out = append(out, RawRecord{
+			Source:      "corporations_canada",
+			SourceID:    strings.TrimSpace(r.CorpNum),
+			SourceURL:   srcURL,
+			Name:        name,
+			TopCategory: mapGenericCategory(name, "Professional Services"),
+			Address:     strings.TrimSpace(r.Street),
+			Locality:    strings.TrimSpace(r.City),
+			Postcode:    strings.TrimSpace(r.Postcode),
+		})
+	}
+	stats["kept"] = len(out)
+	return out, stats, nil
+}
+
+func loadIntercity(path string) ([]RawRecord, map[string]int, error) {
+	stats := map[string]int{}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, stats, err
+	}
+	var rows []struct {
+		Name       string   `json:"name"`
+		URL        string   `json:"url"`
+		Categories []string `json:"categories"`
+		Address    string   `json:"address"`
+		Postcode   string   `json:"postcode"`
+		Lat        float64  `json:"lat"`
+		Lon        float64  `json:"lon"`
+	}
+	if err := json.Unmarshal(b, &rows); err != nil {
+		return nil, stats, err
+	}
+	stats["raw"] = len(rows)
+	var out []RawRecord
+	for _, r := range rows {
+		name := cleanDisplayName(r.Name)
+		if name == "" {
+			continue
+		}
+		rawCat := strings.Join(r.Categories, ", ")
+		topCat := mapGenericCategory(rawCat+" "+name, "Retail & Shopping")
+		out = append(out, RawRecord{
+			Source:        "intercity",
+			SourceURL:     r.URL,
+			Name:          name,
+			TopCategory:   topCat,
+			RawCategory:   rawCat,
+			Address:       strings.TrimSpace(r.Address),
+			Postcode:      strings.TrimSpace(r.Postcode),
+			Neighbourhood: "Intercity",
+			Lat:           r.Lat,
+			Lon:           r.Lon,
+			HasCoords:     r.Lat != 0 && r.Lon != 0,
+		})
+	}
+	stats["kept"] = len(out)
+	return out, stats, nil
+}
+
+var reCanadianPostcode = regexp.MustCompile(`\b([A-Za-z]\d[A-Za-z]\s*\d[A-Za-z]\d)\b`)
+
+func loadNADF(path string) ([]RawRecord, map[string]int, error) {
+	stats := map[string]int{}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, stats, err
+	}
+	var rows []struct {
+		Name        string `json:"name"`
+		Community   string `json:"community"`
+		Address     string `json:"address"`
+		Phone       string `json:"phone"`
+		Website     string `json:"website"`
+		Description string `json:"description"`
+		URL         string `json:"url"`
+	}
+	if err := json.Unmarshal(b, &rows); err != nil {
+		return nil, stats, err
+	}
+	stats["raw"] = len(rows)
+	var out []RawRecord
+	for _, r := range rows {
+		name := cleanDisplayName(r.Name)
+		if name == "" {
+			continue
+		}
+		rawAddr := strings.TrimSpace(r.Address)
+		if isMailingOrOutOfTownAddress(rawAddr) || strings.Contains(strings.ToLower(rawAddr), "longlac") {
+			stats["out_of_town"]++
+			continue
+		}
+		pc := ""
+		if m := reCanadianPostcode.FindStringSubmatch(rawAddr); len(m) >= 2 {
+			pc = strings.ToUpper(strings.ReplaceAll(m[1], " ", ""))
+			if len(pc) == 6 {
+				pc = pc[:3] + " " + pc[3:]
+			}
+			// Drop non-Thunder-Bay postal codes (except obvious typos like P2A on a Thunder Bay address)
+			if !isValidCityPostcode(pc) && !strings.Contains(strings.ToLower(rawAddr), "thunder bay") && !strings.Contains(strings.ToLower(rawAddr), "fort william") {
+				stats["out_of_town"]++
+				continue
+			}
+		}
+		// Keep just the street portion before the city/province
+		streetAddr := rawAddr
+		if idx := strings.Index(streetAddr, ","); idx != -1 {
+			streetAddr = strings.TrimSpace(streetAddr[:idx])
+		}
+		streetAddr = strings.TrimSpace(strings.TrimSuffix(streetAddr, "Fort William First Nation"))
+		web := cleanURL(r.Website)
+		if strings.EqualFold(web, "http://n/a") || strings.EqualFold(web, "https://n/a") {
+			web = ""
+		}
+		nbhd := ""
+		if strings.Contains(strings.ToLower(r.Community), "fort william") || strings.Contains(strings.ToLower(rawAddr), "fort william first nation") {
+			nbhd = "Fort William First Nation"
+		}
+		topCat := mapGenericCategory(r.Description+" "+name, "Other Services")
+		out = append(out, RawRecord{
+			Source:        "nadf",
+			SourceURL:     r.URL,
+			Name:          name,
+			TopCategory:   topCat,
+			RawCategory:   "Indigenous Business (NADF)",
+			Address:       streetAddr,
+			Postcode:      pc,
+			Phone:         cleanPhone(r.Phone),
+			Website:       web,
+			Neighbourhood: nbhd,
 		})
 	}
 	stats["kept"] = len(out)
@@ -1662,8 +2334,31 @@ type OverrideExclude struct {
 	Reason  string `json:"reason,omitempty"`
 }
 
+type OverrideInclude struct {
+	Name          string  `json:"name"`
+	Category      string  `json:"category,omitempty"`
+	Subcategory   string  `json:"subcategory,omitempty"`
+	Address       string  `json:"address,omitempty"`
+	Postcode      string  `json:"postcode,omitempty"`
+	Phone         string  `json:"phone,omitempty"`
+	Website       string  `json:"website,omitempty"`
+	Neighbourhood string  `json:"neighbourhood,omitempty"`
+	Lat           float64 `json:"lat,omitempty"`
+	Lon           float64 `json:"lon,omitempty"`
+}
+
+type OverrideReclassify struct {
+	Name     string `json:"name"`
+	Address  string `json:"address,omitempty"`
+	Category string `json:"category,omitempty"`
+	Website  string `json:"website,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+}
+
 type Overrides struct {
-	Exclude []OverrideExclude `json:"exclude"`
+	Include    []OverrideInclude    `json:"include,omitempty"`
+	Reclassify []OverrideReclassify `json:"reclassify,omitempty"`
+	Exclude    []OverrideExclude    `json:"exclude"`
 }
 
 func loadOverrides(path string) Overrides {
@@ -1674,6 +2369,20 @@ func loadOverrides(path string) Overrides {
 	var ov Overrides
 	_ = json.Unmarshal(b, &ov)
 	return ov
+}
+
+func findReclassifyOverride(ov Overrides, name, addr string) (OverrideReclassify, bool) {
+	nn := normalizeName(name)
+	al := strings.ToLower(strings.TrimSpace(addr))
+	for _, rc := range ov.Reclassify {
+		if normalizeName(rc.Name) != nn {
+			continue
+		}
+		if rc.Address == "" || strings.Contains(al, strings.ToLower(strings.TrimSpace(rc.Address))) {
+			return rc, true
+		}
+	}
+	return OverrideReclassify{}, false
 }
 
 func isExcludedByOverride(ov Overrides, name, addr string) bool {
@@ -1804,14 +2513,14 @@ func main() {
 	sourceStats["tbchamber"] = st
 	all = append(all, ch...)
 
-	rcip, st, err := loadRCIP("data/businesses/raw/gov_rcip.json")
+	rcip, corpToDBA, st, err := loadRCIP("data/businesses/raw/gov_rcip.json")
 	if err != nil {
 		panic(err)
 	}
 	sourceStats["rcip"] = st
 	all = append(all, rcip...)
 
-	lmia, st, err := loadLMIA("data/businesses/raw/gov_lmia.json")
+	lmia, st, err := loadLMIA("data/businesses/raw/gov_lmia.json", corpToDBA)
 	if err != nil {
 		panic(err)
 	}
@@ -1855,6 +2564,64 @@ func main() {
 	sourceStats["bayalgoma_bia"] = st
 	all = append(all, ba...)
 
+	fc, st, err := loadFedCorps("data/businesses/raw/gov_fed_corps.json")
+	if err != nil {
+		panic(err)
+	}
+	sourceStats["corporations_canada"] = st
+	all = append(all, fc...)
+
+	ic, st, err := loadIntercity("data/businesses/raw/local_intercity.json")
+	if err != nil {
+		panic(err)
+	}
+	sourceStats["intercity"] = st
+	all = append(all, ic...)
+
+	nadf, st, err := loadNADF("data/businesses/raw/local_nadf.json")
+	if err != nil {
+		panic(err)
+	}
+	sourceStats["nadf"] = st
+	all = append(all, nadf...)
+
+	if len(overrides.Include) > 0 {
+		incStats := map[string]int{"raw": len(overrides.Include)}
+		var incRecs []RawRecord
+		for _, inc := range overrides.Include {
+			name := cleanDisplayName(inc.Name)
+			if name == "" {
+				continue
+			}
+			cat := inc.Category
+			if cat == "" {
+				cat = mapGenericCategory(inc.Subcategory+" "+name, "Other Services")
+			}
+			incRecs = append(incRecs, RawRecord{
+				Source:        "curated",
+				Name:          name,
+				TopCategory:   cat,
+				RawCategory:   inc.Subcategory,
+				Address:       strings.TrimSpace(inc.Address),
+				Postcode:      strings.TrimSpace(inc.Postcode),
+				Phone:         cleanPhone(inc.Phone),
+				Website:       cleanURL(inc.Website),
+				Neighbourhood: strings.TrimSpace(inc.Neighbourhood),
+				Lat:           inc.Lat,
+				Lon:           inc.Lon,
+				HasCoords:     inc.Lat != 0 && inc.Lon != 0,
+			})
+		}
+		incStats["kept"] = len(incRecs)
+		sourceStats["curated"] = incStats
+		all = append(all, incRecs...)
+	}
+
+	// Seed geocoder with already-geolocated business records (covers commercial plazas,
+	// malls, and storefronts missing from residential address files)
+	geoFromBiz := geo.AddFromRecords(all, areas)
+	fmt.Printf("Geocoder enriched with %d commercial addresses from geolocated records\n", geoFromBiz)
+
 	// Offline rooftop geocoding for all ungeolocated records with a street address
 	geocodedCount := 0
 	for i := range all {
@@ -1873,12 +2640,46 @@ func main() {
 	var merged []*Business
 	byNormName := map[string][]*Business{}
 	byStreetNum := map[string][]*Business{}
+	byPhone := map[string][]*Business{}
+	byWeb := map[string][]*Business{}
 	matchedBySrc := map[string]int{}
 	uniqueBySrc := map[string]int{}
 
+	normPhoneDigits := func(p string) string {
+		d := regexp.MustCompile(`\D`).ReplaceAllString(p, "")
+		if len(d) == 11 && strings.HasPrefix(d, "1") {
+			d = d[1:]
+		}
+		// Only index local 10-digit numbers (skip toll-free 800/888/etc.)
+		if len(d) == 10 && !strings.HasPrefix(d, "800") && !strings.HasPrefix(d, "888") &&
+			!strings.HasPrefix(d, "877") && !strings.HasPrefix(d, "866") &&
+			!strings.HasPrefix(d, "855") && !strings.HasPrefix(d, "844") && !strings.HasPrefix(d, "833") {
+			return d
+		}
+		return ""
+	}
+	normWebKey := func(w string) string {
+		w = strings.ToLower(strings.TrimSpace(strings.TrimRight(w, "/")))
+		w = strings.TrimPrefix(w, "https://")
+		w = strings.TrimPrefix(w, "http://")
+		w = strings.TrimPrefix(w, "www.")
+		if w == "" {
+			return ""
+		}
+		for _, skip := range []string{"facebook.com", "instagram.com", "linkedin.com", "twitter.com", "x.com", "youtube.com", "thunderbay.ca", "lakeheadu.ca", "confederationcollege.ca", "tbrhsc.net"} {
+			if strings.Contains(w, skip) {
+				return ""
+			}
+		}
+		return w
+	}
+
 	for _, r := range all {
+		if isClosedOrComingSoonName(r.Name) {
+			continue
+		}
 		nn := normalizeName(r.Name)
-		if nn == "" {
+		if nn == "" || isDefunctBrand(nn) {
 			continue
 		}
 		if isExcludedByOverride(overrides, r.Name, r.Address) {
@@ -1889,14 +2690,22 @@ func main() {
 			continue
 		}
 		sNum, sName, sDir := parseStreetParts(r.Address)
+		pKey := normPhoneDigits(r.Phone)
+		wKey := normWebKey(r.Website)
 
 		var match *Business
 
 		// 1. Exact normalized name
 		for _, cand := range byNormName[nn] {
+			if r.Source == "corporations_canada" {
+				// Corporations Canada records store the registered corporate/home office
+				// rather than a second storefront; merge into any existing exact-name match.
+				match = cand
+				break
+			}
 			if r.HasCoords && cand.Lat != nil {
 				d := haversineMeters(r.Lat, r.Lon, *cand.Lat, *cand.Lon)
-				if d <= 350 { // covers mall/plaza OSM vs Overture drift
+				if d <= 500 { // covers mall/plaza & big-box lot OSM vs Overture drift
 					match = cand
 					break
 				}
@@ -1910,6 +2719,36 @@ func main() {
 				}
 				match = cand
 				break
+			}
+		}
+
+		// 1b. Same local phone number + similar name (when either lacks coords or within 600m)
+		if match == nil && pKey != "" {
+			for _, cand := range byPhone[pKey] {
+				if r.HasCoords && cand.Lat != nil {
+					if haversineMeters(r.Lat, r.Lon, *cand.Lat, *cand.Lon) > 600 {
+						continue
+					}
+				}
+				if nn == cand.NormName || tokenSubsetMatch(nn, cand.NormName) || diceBigram(nn, cand.NormName) >= 0.55 || tokenJaccard(nn, cand.NormName) >= 0.45 {
+					match = cand
+					break
+				}
+			}
+		}
+
+		// 1c. Same custom website + similar name (when either lacks coords or within 600m)
+		if match == nil && wKey != "" {
+			for _, cand := range byWeb[wKey] {
+				if r.HasCoords && cand.Lat != nil {
+					if haversineMeters(r.Lat, r.Lon, *cand.Lat, *cand.Lon) > 600 {
+						continue
+					}
+				}
+				if nn == cand.NormName || tokenSubsetMatch(nn, cand.NormName) || diceBigram(nn, cand.NormName) >= 0.55 || tokenJaccard(nn, cand.NormName) >= 0.45 {
+					match = cand
+					break
+				}
 			}
 		}
 
@@ -1948,7 +2787,9 @@ func main() {
 				if cand.streetName != sName {
 					continue
 				}
-				if diceBigram(nn, cand.NormName) >= 0.62 || tokenJaccard(nn, cand.NormName) >= 0.50 {
+				contains := len(nn) >= 6 && len(cand.NormName) >= 6 &&
+					(strings.Contains(nn, cand.NormName) || strings.Contains(cand.NormName, nn))
+				if contains || tokenSubsetMatch(nn, cand.NormName) || diceBigram(nn, cand.NormName) >= 0.56 || tokenJaccard(nn, cand.NormName) >= 0.50 {
 					match = cand
 					break
 				}
@@ -1996,9 +2837,15 @@ func main() {
 			}
 			if match.Phone == "" && r.Phone != "" {
 				match.Phone = r.Phone
+				if pKey != "" {
+					byPhone[pKey] = append(byPhone[pKey], match)
+				}
 			}
 			if match.Website == "" && r.Website != "" {
 				match.Website = r.Website
+				if wKey != "" {
+					byWeb[wKey] = append(byWeb[wKey], match)
+				}
 			}
 			if match.Hours == "" && r.Hours != "" {
 				match.Hours = r.Hours
@@ -2022,6 +2869,9 @@ func main() {
 			}
 			if r.OvertureConfidence > match.OvertureConfidence {
 				match.OvertureConfidence = r.OvertureConfidence
+			}
+			if r.BBBAccredited {
+				match.bbbAccredited = true
 			}
 			if r.Source == "agco_cannabis" {
 				match.Category = "Cannabis"
@@ -2053,6 +2903,7 @@ func main() {
 			SourceURLs:         srcURLs,
 			SourceCount:        1,
 			OvertureConfidence: r.OvertureConfidence,
+			bbbAccredited:      r.BBBAccredited,
 			streetNum:          sNum,
 			streetName:         sName,
 			streetDir:          sDir,
@@ -2067,7 +2918,101 @@ func main() {
 		if sNum != "" {
 			byStreetNum[sNum] = append(byStreetNum[sNum], b)
 		}
+		if pKey != "" {
+			byPhone[pKey] = append(byPhone[pKey], b)
+		}
+		if wKey != "" {
+			byWeb[wKey] = append(byWeb[wKey], b)
+		}
 		uniqueBySrc[r.Source]++
+	}
+
+	// Post-merge open-business quality filter:
+	// Overture and unaccredited BBB records were kept during merging so they can enrich
+	// corroborated businesses (coords, phone, website, ward, BBB link), but uncorroborated
+	// single-source listings from those two sources must pass a stricter bar:
+	// - Overture-only: confidence >= 0.75 + physical in-city street address
+	// - BBB-only: must be BBB-accredited (BBB retains unaccredited profiles for decades
+	//   after closure, e.g. 7-Eleven, Oldsmobile dealers, BDO Dunwoody, Bay Credit Union)
+	const minUncorroboratedOvertureConf = 0.75
+	prunedLowConfOverture := 0
+	prunedNoAddrOverture := 0
+	prunedRuralOverture := 0
+	prunedUnaccredBBB := 0
+	prunedBBBClosed := 0
+	filtered := make([]*Business, 0, len(merged))
+	for _, b := range merged {
+		if len(b.Sources) == 1 && bbbClosed[b.NormName] {
+			prunedBBBClosed++
+			continue
+		}
+		if len(b.Sources) == 1 && b.Sources[0] == "bbb" && !b.bbbAccredited {
+			prunedUnaccredBBB++
+			continue
+		}
+		if len(b.Sources) == 1 && b.Sources[0] == "overture" {
+			if b.OvertureConfidence < minUncorroboratedOvertureConf {
+				prunedLowConfOverture++
+				continue
+			}
+			if strings.TrimSpace(b.Address) == "" {
+				prunedNoAddrOverture++
+				continue
+			}
+			if isMailingOrOutOfTownAddress(b.Address) {
+				prunedRuralOverture++
+				continue
+			}
+		}
+		filtered = append(filtered, b)
+	}
+	merged = filtered
+	fmt.Printf("Post-merge pruning: %d low/med-conf Overture-only (<%.2f), %d no-address Overture-only, %d rural/PO-box Overture-only, %d unaccredited BBB-only, %d BBB-closed\n",
+		prunedLowConfOverture, minUncorroboratedOvertureConf, prunedNoAddrOverture, prunedRuralOverture, prunedUnaccredBBB, prunedBBBClosed)
+
+	// Propagate specific categories across exact-same-brand entries (e.g. an RCIP/LMIA
+	// franchise office for "ARBY'S" inherits "Food & Drink" from the mapped "Arby's" storefront).
+	brandCat := map[string]string{}
+	for _, b := range merged {
+		if b.Category != "Other Services" && b.Category != "Professional Services" {
+			if _, exists := brandCat[b.NormName]; !exists {
+				brandCat[b.NormName] = b.Category
+			}
+		}
+	}
+	inheritedCat := 0
+	for _, b := range merged {
+		if (b.Category == "Other Services" || b.Category == "Professional Services") && b.Subcategory == "" {
+			if cat, ok := brandCat[b.NormName]; ok && cat != b.Category {
+				b.Category = cat
+				inheritedCat++
+			}
+		}
+	}
+	if inheritedCat > 0 {
+		fmt.Printf("Inherited brand category for %d same-name entries\n", inheritedCat)
+	}
+
+	// Apply manual/audited category & website overrides so verified fixes survive rebuilds
+	reclassified := 0
+	for _, b := range merged {
+		if ov, ok := findReclassifyOverride(overrides, b.Name, b.Address); ok {
+			changed := false
+			if ov.Category != "" && ov.Category != b.Category {
+				b.Category = ov.Category
+				changed = true
+			}
+			if ov.Website != "" && ov.Website != b.Website {
+				b.Website = cleanURL(ov.Website)
+				changed = true
+			}
+			if changed {
+				reclassified++
+			}
+		}
+	}
+	if reclassified > 0 {
+		fmt.Printf("Applied %d field overrides from overrides.json\n", reclassified)
 	}
 
 	sort.Slice(merged, func(i, j int) bool {
@@ -2127,7 +3072,7 @@ func main() {
 
 	// Audit report
 	var sb strings.Builder
-	sb.WriteString("# Thunder Bay Business Directory — Coverage & Quality Audit (v2 — 18 Sources)\n\n")
+	sb.WriteString("# Thunder Bay Business Directory — Coverage & Quality Audit (v2 — 21 Sources)\n\n")
 	sb.WriteString(fmt.Sprintf("**Total deduplicated businesses:** **%d**\n", len(merged)))
 	sb.WriteString(fmt.Sprintf("**Offline rooftop addresses indexed:** %d · **Local records geocoded:** %d\n\n", geoCount, geocodedCount))
 
@@ -2178,13 +3123,15 @@ func main() {
 	sb.WriteString(fmt.Sprintf("- **RCIP Designated Employers tagged:** %d\n", rcipCnt))
 	sb.WriteString(fmt.Sprintf("- **Positive LMIA Employers (2024–2026) tagged:** %d\n\n", lmiaCnt))
 
-	sb.WriteString("## 3. Source Ingestion Breakdown (18 Sources)\n\n")
+	sb.WriteString("## 3. Source Ingestion Breakdown (21 Sources)\n\n")
 	sb.WriteString("| Source | Raw | Kept | Matched Existing | Uniquely Added |\n|---|---:|---:|---:|---:|\n")
 	srcOrder := []string{
 		"overture", "osm", "visitthunderbay", "cedc_mining", "bbb",
 		"agco_cannabis", "ontario_alcohol", "ontario_health", "ontario_childcare",
+		"corporations_canada",
 		"justthemenu", "fwbia", "tbchamber", "rcip", "lmia",
 		"thunderbaylocal", "waterfront_bia", "westfort_bia", "bayalgoma_bia",
+		"intercity", "nadf",
 	}
 	for _, s := range srcOrder {
 		st := sourceStats[s]
