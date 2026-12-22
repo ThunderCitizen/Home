@@ -140,6 +140,250 @@
       "category": "Food & Drink",
       "website": "https://www.facebook.com/newfiespub/",
       "reason": "Broken newfiespub.com website replaced with active Facebook page; reclassified from dance_club to Food & Drink"
+    },
+    {
+      "name": "Gardner's Garage",
+      "address": "195 Frederica",
+      "new_name": "Gradner's Garage",
+      "reason": "Overture misspelled Gradner's Garage (website is gradnersgarage.ca)"
+    },
+    {
+      "name": "Virgin Mobile",
+      "address": "1000 Fort William",
+      "new_name": "Virgin Plus",
+      "category": "Retail & Shopping",
+      "reason": "Virgin Mobile rebranded to Virgin Plus"
+    }
+  ],
+  "merge": [
+    {
+      "from_name": "Nortendo",
+      "into_name": "Nortenos Cantina",
+      "into_address": "235 Red River",
+      "reason": "OSM typo duplicate of Nortenos Cantina"
+    },
+    {
+      "from_name": "The Persianman",
+      "from_address": "400 Balmoral",
+      "into_name": "The Persian Man - 400 Balmoral Street",
+      "into_address": "400 Balmoral",
+      "reason": "OSM spacing variant duplicate at 400 Balmoral St"
+    },
+    {
+      "from_name": "Sushi 7 Japanese Cuisine",
+      "into_name": "Sushi7 Japanese Restaurant",
+      "into_address": "1072 Oliver",
+      "reason": "OSM duplicate of Sushi7 (preserves opening hours)"
+    },
+    {
+      "from_name": "Tool Town",
+      "from_address": "915 Memorial",
+      "into_name": "ToolTown Canada",
+      "into_address": "915 Memorial",
+      "reason": "OSM spacing variant duplicate at 915 Memorial Ave"
+    },
+    {
+      "from_name": "RBC Bank",
+      "into_name": "RBC Royal Bank",
+      "into_address": "290 Memorial",
+      "reason": "OSM duplicate at 290 Memorial Ave"
+    },
+    {
+      "from_name": "RBC",
+      "from_address": "640 River",
+      "into_name": "RBC Royal Bank",
+      "into_address": "640 River",
+      "reason": "OSM duplicate at 640 River St (preserves opening hours)"
+    },
+    {
+      "from_name": "RBC",
+      "from_address": "1159 Alloy",
+      "into_name": "RBC Royal Bank",
+      "into_address": "1159 Alloy",
+      "reason": "Chamber short-name duplicate at 1159 Alloy Dr"
+    },
+    {
+      "from_name": "BMO",
+      "into_name": "BMO Bank of Montreal",
+      "into_address": "859 Fort William",
+      "reason": "OSM short-name duplicate at 859 Fort William Rd"
+    },
+    {
+      "from_name": "J.B. Evans",
+      "from_address": "122 Frederica",
+      "into_name": "JB Evans Fashions & Footwear",
+      "reason": "OSM short-name duplicate at 122 Frederica St W"
+    },
+    {
+      "from_name": "Celebrations by George",
+      "into_name": "George's Market and Celebrations",
+      "into_address": "14 Balsam",
+      "reason": "OSM duplicate at 14 Balsam St"
+    },
+    {
+      "from_name": "LU Hanger",
+      "into_name": "The Hangar",
+      "into_address": "983 Oliver",
+      "reason": "OSM typo duplicate of The Hangar at Lakehead University"
+    },
+    {
+      "from_name": "Trevisanutto's Garden Centre",
+      "into_name": "Trevisanutto's Greenhouses & Landscape Design",
+      "into_address": "684 Woodcrest",
+      "reason": "OSM duplicate at 684 Woodcrest Rd"
+    },
+    {
+      "from_name": "Virgin Plus",
+      "into_name": "Virgin Mobile",
+      "into_address": "1000 Fort William",
+      "reason": "OSM duplicate of rebranded Virgin Mobile kiosk at Intercity Shopping Centre"
+    },
+    {
+      "from_name": "Monsoon Authentic Indian",
+      "from_address": "588 Arthur",
+      "into_name": "Monsoon | Tandoor Fresh | Indian",
+      "into_address": "588 Arthur",
+      "reason": "Visit Thunder Bay duplicate at 588 Arthur St W #4"
+    },
+    {
+      "from_name": "Monsoon's",
+      "into_name": "Monsoon | Tandoor Fresh | Indian",
+      "into_address": "588 Arthur",
+      "reason": "OSM / Thunder Bay Local short-name duplicate at 588 Arthur St W #4"
+    },
+    {
+      "from_name": "SWEET NATA COFFEE & PASTRY",
+      "from_address": "270 BAY",
+      "into_name": "Sweet Nata bakery",
+      "into_address": "270 Bay",
+      "reason": "Visit Thunder Bay duplicate at 270 Bay St"
+    },
+    {
+      "from_name": "Tokyo Smoke Cannabis",
+      "from_address": "1082 Memorial",
+      "into_name": "Tokyo Smoke 1082 Memorial",
+      "into_address": "1082 Memorial",
+      "reason": "Visit Thunder Bay duplicate at 1082 Memorial Ave"
+    },
+    {
+      "from_name": "CPS",
+      "from_address": "128 Simpson",
+      "into_name": "Cannabis Plus Store",
+      "into_address": "128 Simpson",
+      "reason": "Overture acronym duplicate at 128 Simpson St"
+    },
+    {
+      "from_name": "Salween & Macao",
+      "from_address": "505 Simpson",
+      "into_name": "Salween Restaurant",
+      "into_address": "505 Simpson",
+      "reason": "Just the Menu duplicate at 505 Simpson St"
+    },
+    {
+      "from_name": "Jaclyn Ritson Pharmacy Limited- Shoppers Drug Mark (300 Memorial)",
+      "from_address": "300 Memorial",
+      "into_name": "Shoppers Drug Mart",
+      "into_address": "300 Memorial",
+      "reason": "RCIP franchisee-prefixed typo duplicate at 300 Memorial Ave (preserves RCIP status)"
+    },
+    {
+      "from_name": "Quarks",
+      "from_address": "1000 Fort William",
+      "into_name": "Quark Shoes",
+      "into_address": "1000 Fort William",
+      "reason": "OSM / Intercity short-name duplicate at Intercity Shopping Centre"
+    },
+    {
+      "from_name": "Spencer Gifts",
+      "from_address": "1000 Fort William",
+      "into_name": "Spencer's",
+      "into_address": "1000 Fort William",
+      "reason": "Intercity name-variant duplicate at Intercity Shopping Centre"
+    },
+    {
+      "from_name": "Bell",
+      "from_address": "1000 Fort William",
+      "into_name": "Bell Canada",
+      "into_address": "1000 Fort William",
+      "reason": "OSM / Intercity short-name duplicate at Intercity Shopping Centre"
+    },
+    {
+      "from_name": "Spa Euphoria & Laser Clinic",
+      "from_address": "215 Red River",
+      "into_name": "Spa Euphoria and Wellness Retreat",
+      "into_address": "215 Red River",
+      "reason": "NADF name-variant duplicate at 215 Red River Rd"
+    },
+    {
+      "from_name": "Nature'S Nest Preschool On Wilson",
+      "from_address": "264 Wilson",
+      "into_name": "Nature's Nest Preschool & Childcare Centre",
+      "into_address": "264 Wilson",
+      "reason": "Ontario Childcare name-variant duplicate at 264 Wilson St"
+    },
+    {
+      "from_name": "Sargent Family Funeral Homes",
+      "from_address": "21 Court",
+      "into_name": "Sargent & Son Funeral Chapel",
+      "into_address": "21 Court",
+      "reason": "Chamber name-variant duplicate at 21 Court St N"
+    },
+    {
+      "from_name": "Resolute Forest Products",
+      "from_address": "2001 Neebing",
+      "into_name": "Domtar (Resolute Forest Products Canada)",
+      "into_address": "2001 Neebing",
+      "reason": "Overture pre-acquisition duplicate at 2001 Neebing Ave"
+    },
+    {
+      "from_name": "Chartwell Select Thunder Bay",
+      "from_address": "770 Arundel",
+      "into_name": "Chartwell Thunder Bay Retirement Residence",
+      "into_address": "770 Arundel",
+      "reason": "Overture / RCIP name-variant duplicate at 770 Arundel St (preserves RCIP status)"
+    },
+    {
+      "from_name": "Fresco Deli",
+      "into_name": "Fresco's Deli",
+      "into_address": "116 Frederica",
+      "reason": "Westfort BIA possessive-variant duplicate"
+    },
+    {
+      "from_name": "Gradner's Garage",
+      "into_name": "Gardner's Garage",
+      "into_address": "195 Frederica",
+      "reason": "Westfort BIA duplicate of misspelled Overture entry (renamed back to Gradner's Garage in reclassify)"
+    },
+    {
+      "from_name": "Rollason",
+      "into_name": "Rollason Flowers",
+      "into_address": "128 Frederica",
+      "reason": "Westfort BIA short-name duplicate"
+    },
+    {
+      "from_name": "The Wayland",
+      "into_name": "Wayland Bar and Grill",
+      "into_address": "1019 Gore",
+      "reason": "Westfort BIA short-name duplicate"
+    },
+    {
+      "from_name": "Paulucci's Wayland Bar & Grill",
+      "into_name": "Wayland Bar and Grill",
+      "into_address": "1019 Gore",
+      "reason": "Thunder Bay Local name-variant duplicate"
+    },
+    {
+      "from_name": "Studio West",
+      "into_name": "Studio West Salon & Spa - A Paul Mitchell Focus Salon",
+      "into_address": "122 Frederica",
+      "reason": "Westfort BIA short-name duplicate"
+    },
+    {
+      "from_name": "Studio West 122 Inc.",
+      "from_address": "122",
+      "into_name": "Studio West Salon & Spa - A Paul Mitchell Focus Salon",
+      "into_address": "122 Frederica",
+      "reason": "Corporations Canada legal-entity duplicate at 122 Frederica St E"
     }
   ],
   "exclude": [
@@ -577,6 +821,10 @@
     {
       "name": "2 Cheeky Chicks",
       "reason": "Abandoned / inactive since 2024 with dead website"
+    },
+    {
+      "name": "angelo pizza",
+      "reason": "Duplicate OSM listing of Angelo's Pizza & Sub (470 Hodder Ave)"
     }
   ]
 }

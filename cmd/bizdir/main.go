@@ -410,6 +410,7 @@ func isOSMClosed(tags map[string]string) bool {
 }
 
 func cleanDisplayName(s string) string {
+	s = strings.NewReplacer("\u200b", "", "\u200c", "", "\u200d", "", "\ufeff", "").Replace(s)
 	s = strings.TrimSpace(s)
 	if stripped := strings.TrimSpace(reNumberedCorpDBA.ReplaceAllString(s, "")); stripped != "" && stripped != s {
 		s = stripped
@@ -2350,14 +2351,24 @@ type OverrideInclude struct {
 type OverrideReclassify struct {
 	Name     string `json:"name"`
 	Address  string `json:"address,omitempty"`
+	NewName  string `json:"new_name,omitempty"`
 	Category string `json:"category,omitempty"`
 	Website  string `json:"website,omitempty"`
 	Reason   string `json:"reason,omitempty"`
 }
 
+type OverrideMerge struct {
+	FromName    string `json:"from_name"`
+	FromAddress string `json:"from_address,omitempty"`
+	IntoName    string `json:"into_name"`
+	IntoAddress string `json:"into_address,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+}
+
 type Overrides struct {
 	Include    []OverrideInclude    `json:"include,omitempty"`
 	Reclassify []OverrideReclassify `json:"reclassify,omitempty"`
+	Merge      []OverrideMerge      `json:"merge,omitempty"`
 	Exclude    []OverrideExclude    `json:"exclude"`
 }
 
@@ -2397,6 +2408,75 @@ func isExcludedByOverride(ov Overrides, name, addr string) bool {
 		}
 	}
 	return false
+}
+
+func matchesOverride(b *Business, name, addr string) bool {
+	if normalizeName(b.Name) != normalizeName(name) {
+		return false
+	}
+	if addr == "" {
+		return true
+	}
+	return strings.Contains(strings.ToLower(strings.TrimSpace(b.Address)), strings.ToLower(strings.TrimSpace(addr)))
+}
+
+func mergeBusiness(dst, src *Business) {
+	for _, s := range src.Sources {
+		if !hasSource(dst.Sources, s) {
+			dst.Sources = append(dst.Sources, s)
+		}
+	}
+	dst.SourceCount = len(dst.Sources)
+	if len(src.SourceURLs) > 0 {
+		if dst.SourceURLs == nil {
+			dst.SourceURLs = map[string]string{}
+		}
+		for k, v := range src.SourceURLs {
+			if _, exists := dst.SourceURLs[k]; !exists {
+				dst.SourceURLs[k] = v
+			}
+		}
+	}
+	if dst.Address == "" && src.Address != "" {
+		dst.Address = src.Address
+		dst.streetNum, dst.streetName, dst.streetDir = src.streetNum, src.streetName, src.streetDir
+	}
+	if dst.Postcode == "" && src.Postcode != "" {
+		dst.Postcode = src.Postcode
+	}
+	if dst.Phone == "" && src.Phone != "" {
+		dst.Phone = src.Phone
+	}
+	if dst.Website == "" && src.Website != "" {
+		dst.Website = src.Website
+	}
+	if dst.Hours == "" && src.Hours != "" {
+		dst.Hours = src.Hours
+	}
+	if dst.JustTheMenuURL == "" && src.JustTheMenuURL != "" {
+		dst.JustTheMenuURL = src.JustTheMenuURL
+	}
+	if dst.Neighbourhood == "" && src.Neighbourhood != "" {
+		dst.Neighbourhood = src.Neighbourhood
+	}
+	if dst.RCIPStatus == "" && src.RCIPStatus != "" {
+		dst.RCIPStatus = src.RCIPStatus
+	}
+	if dst.LMIA == nil && src.LMIA != nil {
+		dst.LMIA = src.LMIA
+	}
+	if dst.Lat == nil && src.Lat != nil {
+		dst.Lat, dst.Lon, dst.Ward = src.Lat, src.Lon, src.Ward
+	}
+	if src.OvertureConfidence > dst.OvertureConfidence {
+		dst.OvertureConfidence = src.OvertureConfidence
+	}
+	dst.bbbAccredited = dst.bbbAccredited || src.bbbAccredited
+	if hasSource(src.Sources, "agco_cannabis") {
+		dst.Category = "Cannabis"
+	} else if hasSource(src.Sources, "justthemenu") && dst.Category == "Other Services" {
+		dst.Category = "Food & Drink"
+	}
 }
 
 func main() {
@@ -2543,6 +2623,8 @@ func main() {
 
 	west, st, err := loadLocalSimple("data/businesses/raw/local_westfort.json", "westfort_bia", "Other Services", "Westfort", map[string]bool{
 		"westfort isn't just a neighbourhood": true, "business menu": true,
+		"home": true, "our businesses": true, "street fair": true,
+		"winter wonderland": true, "history": true, "merch": true,
 	})
 	if err != nil {
 		panic(err)
@@ -2970,6 +3052,47 @@ func main() {
 	fmt.Printf("Post-merge pruning: %d low/med-conf Overture-only (<%.2f), %d no-address Overture-only, %d rural/PO-box Overture-only, %d unaccredited BBB-only, %d BBB-closed\n",
 		prunedLowConfOverture, minUncorroboratedOvertureConf, prunedNoAddrOverture, prunedRuralOverture, prunedUnaccredBBB, prunedBBBClosed)
 
+	// Apply manual merge overrides before brand-category inheritance and reclassify
+	// so surviving records inherit all metadata and can then be renamed/reclassified.
+	if len(overrides.Merge) > 0 {
+		removed := map[*Business]bool{}
+		manualMerged := 0
+		for _, m := range overrides.Merge {
+			var dst, src *Business
+			for _, b := range merged {
+				if !removed[b] && matchesOverride(b, m.IntoName, m.IntoAddress) {
+					dst = b
+					break
+				}
+			}
+			for _, b := range merged {
+				if !removed[b] && b != dst && matchesOverride(b, m.FromName, m.FromAddress) {
+					src = b
+					break
+				}
+			}
+			if dst != nil && src != nil {
+				mergeBusiness(dst, src)
+				removed[src] = true
+				manualMerged++
+			} else {
+				fmt.Printf("Warning: merge override %q -> %q did not match (dst=%v src=%v)\n", m.FromName, m.IntoName, dst != nil, src != nil)
+			}
+		}
+		if len(removed) > 0 {
+			compacted := make([]*Business, 0, len(merged)-len(removed))
+			for _, b := range merged {
+				if !removed[b] {
+					compacted = append(compacted, b)
+				}
+			}
+			merged = compacted
+		}
+		if manualMerged > 0 {
+			fmt.Printf("Applied %d merge overrides from overrides.json\n", manualMerged)
+		}
+	}
+
 	// Propagate specific categories across exact-same-brand entries (e.g. an RCIP/LMIA
 	// franchise office for "ARBY'S" inherits "Food & Drink" from the mapped "Arby's" storefront).
 	brandCat := map[string]string{}
@@ -2998,6 +3121,11 @@ func main() {
 	for _, b := range merged {
 		if ov, ok := findReclassifyOverride(overrides, b.Name, b.Address); ok {
 			changed := false
+			if ov.NewName != "" && ov.NewName != b.Name {
+				b.Name = ov.NewName
+				b.NormName = normalizeName(ov.NewName)
+				changed = true
+			}
 			if ov.Category != "" && ov.Category != b.Category {
 				b.Category = ov.Category
 				changed = true

@@ -115,6 +115,14 @@
       box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
       outline: none;
     }
+
+    // Prevent iOS Safari auto-zoom on focus (triggered whenever input font-size < 16px).
+    @media (pointer: coarse), (max-width: 560px) {
+      font-size: var(--text-md);
+      line-height: 1.2;
+      height: 38px;
+      min-height: 38px;
+    }
   }
 
   .biz-reset-btn {
@@ -137,6 +145,11 @@
     &:hover {
       border-color: var(--accent);
       color: var(--accent);
+    }
+
+    @media (pointer: coarse), (max-width: 560px) {
+      height: 38px;
+      min-height: 38px;
     }
   }
 
@@ -755,6 +768,14 @@ a.biz-pill {
       box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
       outline: none;
     }
+
+    // Prevent iOS Safari auto-zoom on focus (triggered whenever input font-size < 16px).
+    @media (pointer: coarse), (max-width: 560px) {
+      font-size: var(--text-md);
+      line-height: 1.2;
+      height: 38px;
+      min-height: 38px;
+    }
   }
 
   .lmia-reset-btn {
@@ -777,6 +798,11 @@ a.biz-pill {
     &:hover {
       border-color: var(--accent);
       color: var(--accent);
+    }
+
+    @media (pointer: coarse), (max-width: 560px) {
+      height: 38px;
+      min-height: 38px;
     }
   }
 
