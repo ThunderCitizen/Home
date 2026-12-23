@@ -56,7 +56,6 @@ type Summary struct {
 	LMIACount        int
 	JustTheMenuCount int
 	Categories       []FacetCount
-	Wards            []FacetCount
 	Sources          []FacetCount
 }
 
@@ -155,7 +154,6 @@ var ontarioSources = map[string]bool{
 func buildSummary(list []Business) *Summary {
 	s := &Summary{Total: len(list)}
 	cats := map[string]int{}
-	wards := map[string]int{}
 	allSrcs := map[string]int{}
 	dropdownSrcs := map[string]int{}
 
@@ -172,11 +170,6 @@ func buildSummary(list []Business) *Summary {
 		if b.Category != "" {
 			cats[b.Category]++
 		}
-		w := b.Ward
-		if w == "" {
-			w = "__none__"
-		}
-		wards[w]++
 		hasBIA := false
 		hasOntario := false
 		for _, src := range b.Sources {
@@ -213,17 +206,6 @@ func buildSummary(list []Business) *Summary {
 
 	s.SourceCount = len(allSrcs)
 	s.Categories = sortFacets(cats, nil)
-	s.Wards = sortFacets(wards, map[string]string{"__none__": "No Ward Listed"})
-	// Always keep "No Ward Listed" at the very bottom of the Ward dropdown.
-	sort.SliceStable(s.Wards, func(i, j int) bool {
-		if s.Wards[i].Key == "__none__" {
-			return false
-		}
-		if s.Wards[j].Key == "__none__" {
-			return true
-		}
-		return false
-	})
 	s.Sources = sortFacets(dropdownSrcs, labels)
 	return s
 }

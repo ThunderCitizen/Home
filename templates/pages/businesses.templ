@@ -8,8 +8,8 @@ import (
 )
 
 templ businessesSourceFooter() {
-	<p class="source-footer">
-		<span>Built from <a href="/about#business-sources">21 public datasets</a> and isn&rsquo;t comprehensive. Missing a storefront? Add it on <a href="https://www.openstreetmap.org/#map=13/48.3809/-89.2477" target="_blank" rel="noopener">OpenStreetMap</a> (or <a href="https://www.visitthunderbay.com/business-directory/" target="_blank" rel="noopener">Visit Thunder Bay</a> for hospitality &amp; tourism) and we&rsquo;ll pick it up on the next refresh. Home-based business, closure, or error? Email <a href="mailto:data@thundercitizen.ca">data@thundercitizen.ca</a>.</span>
+	<p class="biz-disclaimer-body">
+		<span>Built from <a href="/about#business-sources">21 public datasets</a> and isn&rsquo;t comprehensive. Missing a place? Submit a restaurant or bar to <a href="https://justthemenu.ca/" target="_blank" rel="noopener">Just the Menu</a>, add a storefront on <a href="https://www.openstreetmap.org/#map=13/48.3809/-89.2477" target="_blank" rel="noopener">OpenStreetMap</a>, or list hospitality &amp; tourism on <a href="https://www.visitthunderbay.com/business-directory/" target="_blank" rel="noopener">Visit Thunder Bay</a>, and we&rsquo;ll pick it up on the next refresh. Home-based business, closure, or error? Email <a href="mailto:data@thundercitizen.ca">data@thundercitizen.ca</a>.</span>
 	</p>
 }
 
@@ -38,7 +38,6 @@ templ Businesses(vm views.BusinessesViewModel) {
 			class="term-panel biz-panel"
 			id="biz-directory"
 			data-json-url={ vm.DataURL }
-			data-wards-url={ vm.WardsGeoJSONURL }
 		>
 			<header class="terminal-map-header biz-map-header">
 				<span class="terminal-map-title">Directory</span>
@@ -49,7 +48,7 @@ templ Businesses(vm views.BusinessesViewModel) {
 							id="biz-q"
 							type="search"
 							class="biz-search-input"
-							placeholder="Search name, address, category, phone…"
+							placeholder="Search businesses…"
 							aria-label="Search Thunder Bay businesses"
 							autocomplete="off"
 						/>
@@ -62,63 +61,113 @@ templ Businesses(vm views.BusinessesViewModel) {
 			</header>
 
 			<div class="biz-filters" role="region" aria-label="Filter businesses">
-				<div class="biz-cat-bar" id="biz-cat-bar" role="group" aria-label="Filter by category">
-					<button type="button" class="biz-cat-btn biz-cat-all active" data-cat="" aria-pressed="true">
-						<span class="biz-cat-icon" aria-hidden="true">📍</span>
-						<span>All</span>
-						<span class="biz-cat-count">{ vm.TotalFormatted }</span>
-					</button>
-					if vm.JustTheMenuCount > 0 {
-						<button type="button" class="biz-cat-btn biz-cat-justthemenu" data-cat="__justthemenu__" aria-pressed="false" title="Local restaurants with menus on Just the Menu">
-							<span class="biz-cat-icon" aria-hidden="true">📖</span>
-							<span>Just the Menu</span>
-							<span class="biz-cat-count">{ fmt.Sprintf("%d", vm.JustTheMenuCount) }</span>
-						</button>
-					}
-					for _, c := range vm.CategoryButtons {
-						<button type="button" class={ "biz-cat-btn biz-cat-" + c.Slug } data-cat={ c.Key } aria-pressed="false" title={ c.FullLabel }>
-							if c.Icon != "" {
-								<span class="biz-cat-icon" aria-hidden="true">{ c.Icon }</span>
-							}
-							<span>{ c.Label }</span>
-							<span class="biz-cat-count">{ fmt.Sprintf("%d", c.Count) }</span>
-						</button>
-					}
-				</div>
-
-				<div class="biz-quick-bar">
-					<div class="selector-bar biz-toggle-bar" role="group" aria-label="Quick filters">
-						<span class="selector-bar-label">Filters</span>
-						<div class="selector-bar-btns">
-							<button type="button" class="selector-bar-btn" id="biz-toggle-bounds" aria-pressed="false" title="Show only businesses visible in the current map view">
-								<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>
-								<span>In map view</span>
+				<div class="biz-cat-tree" id="biz-cat-bar">
+					<div class="biz-cat-matrix">
+						<div class="biz-cat-strip">
+							<button type="button" id="biz-cat-all" class="biz-cat-btn biz-cat-all active" data-reset-all="1" aria-pressed="true">
+								<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+								<span>All</span>
+								<span class="biz-cat-count">{ vm.TotalFormatted }</span>
 							</button>
-							if vm.RCIPCount > 0 {
-								<button type="button" class="selector-bar-btn" id="biz-toggle-rcip" aria-pressed="false" title="Show only RCIP designated employers">
-									<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-									<span>RCIP</span>
-									<span class="biz-toggle-count biz-toggle-count--rcip">{ fmt.Sprintf("%d/%d", vm.RCIPCount, vm.RCIPCount) }</span>
-								</button>
-							}
-							if vm.LMIACount > 0 {
-								<button type="button" class="selector-bar-btn" id="biz-toggle-lmia" aria-pressed="false" title="Show only employers with positive LMIAs (2024–2026)">
-									<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
-									<span>LMIA</span>
-									<span class="biz-toggle-count biz-toggle-count--lmia">{ fmt.Sprintf("%d/%d", vm.LMIACount, vm.LMIACount) }</span>
+							<div class="biz-filter-toggles" role="group" aria-label="Employer programs">
+								if vm.RCIPCount > 0 {
+									<button type="button" class="biz-toggle-chip biz-cat-rcip" data-program="rcip" aria-pressed="false" title="Show only RCIP designated employers">
+										<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+										<span>RCIP</span>
+										<span class="biz-cat-count">{ fmt.Sprintf("%d", vm.RCIPCount) }</span>
+									</button>
+								}
+								if vm.LMIACount > 0 {
+									<button type="button" class="biz-toggle-chip biz-cat-lmia" data-program="lmia" aria-pressed="false" title="Show only employers with positive LMIAs (2024–2026)">
+										<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+										<span>LMIA</span>
+										<span class="biz-cat-count">{ fmt.Sprintf("%d", vm.LMIACount) }</span>
+									</button>
+								}
+								<div class="biz-help-wrap" id="biz-help-wrap">
+									<button type="button" class="biz-help-btn" id="biz-filter-help" aria-label="What are RCIP and LMIA?" aria-expanded="false" aria-controls="biz-help-card">?</button>
+									<div class="biz-help-card" id="biz-help-card" role="tooltip">
+										<dl>
+											<dt>RCIP — Rural Community Immigration Pilot</dt>
+											<dd>Thunder Bay employers designated by CEDC to support permanent-residence applications in priority sectors.</dd>
+											<dt>LMIA — Labour Market Impact Assessment</dt>
+											<dd>Federal ESDC approvals (2024–2026) permitting employers to hire temporary foreign workers. <a href="/business/lmia">Browse full LMIA table →</a></dd>
+										</dl>
+									</div>
+								</div>
+							</div>
+							<button type="button" class="biz-cat-allsubs-btn" id="biz-toggle-all-subs" aria-pressed="false" aria-expanded="false" aria-controls="biz-cat-drawer" title="Show all subcategories in one list">
+								<svg class="biz-cat-allsubs-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+								<span>All subcategories</span>
+								<span class="biz-cat-count">{ vm.CategoriesFormatted }</span>
+								<svg class="biz-cat-allsubs-chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+							</button>
+						</div>
+						<div class="biz-cat-grid" id="biz-cat-grid">
+							for _, g := range vm.CategoryGroups {
+								<button type="button" class="biz-cat-btn biz-cat-cell" data-group={ g.Slug } aria-pressed="false" aria-expanded="false" aria-controls="biz-cat-drawer" title={ g.FullLabel }>
+									if g.Icon != "" {
+										<span class="biz-cat-icon" aria-hidden="true">{ g.Icon }</span>
+									}
+									<span class="biz-cat-cell-label">{ g.Label }</span>
+									<span class="biz-cat-count">{ fmt.Sprintf("%d", g.Count) }</span>
 								</button>
 							}
 						</div>
-					</div>
-					<div class="biz-help-wrap" id="biz-help-wrap">
-						<button type="button" class="biz-help-btn" id="biz-filter-help" aria-label="What are RCIP and LMIA?" aria-expanded="false" aria-controls="biz-help-card">?</button>
-						<div class="biz-help-card" id="biz-help-card" role="tooltip">
-							<dl>
-								<dt>RCIP — Rural Community Immigration Pilot</dt>
-								<dd>Thunder Bay employers designated by CEDC to support permanent-residence applications in priority sectors.</dd>
-								<dt>LMIA — Labour Market Impact Assessment</dt>
-								<dd>Federal ESDC approvals (2024–2026) permitting employers to hire temporary foreign workers.</dd>
-							</dl>
+						<div class="biz-cat-drawer" id="biz-cat-drawer" hidden>
+							for _, g := range vm.CategoryGroups {
+								<div class="biz-cat-panel" data-panel-group={ g.Slug } hidden>
+									<div class="biz-cat-panel-hdr">
+										<span class="biz-cat-panel-title">
+											if g.Icon != "" {
+												<span class="biz-cat-icon" aria-hidden="true">{ g.Icon }</span>
+											}
+											<span>{ g.Label }</span>
+										</span>
+										<div class="biz-cat-panel-actions">
+											if g.Slug == "dining" && vm.JustTheMenuCount > 0 {
+												<button type="button" id="biz-toggle-jtm" class="biz-toggle-chip biz-cat-justthemenu biz-panel-jtm" data-toggle-jtm="1" aria-pressed="false" title="Show only Dining places with menus on Just the Menu">
+													<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="16" y2="7"/><line x1="9" y1="11" x2="14" y2="11"/></svg>
+													<span>Has JTM</span>
+													<span class="biz-cat-count"></span>
+												</button>
+											}
+											<button type="button" class="biz-cat-panel-all active" data-group-all={ g.Slug } aria-pressed="true">
+												<span>All { g.Label }</span>
+												<span class="biz-cat-count">{ fmt.Sprintf("%d", g.Count) }</span>
+											</button>
+										</div>
+									</div>
+									<div class="biz-cat-panel-grid">
+										for _, c := range g.Children {
+											<button type="button" class="biz-cat-row-btn" data-cat={ c.Key } data-parent-group={ g.Slug } aria-pressed="false" title={ c.FullLabel }>
+												if c.Icon != "" {
+													<span class="biz-cat-icon" aria-hidden="true">{ c.Icon }</span>
+												}
+												<span class="biz-cat-row-label">{ c.Label }</span>
+												<span class="biz-cat-count">{ fmt.Sprintf("%d", c.Count) }</span>
+											</button>
+										}
+									</div>
+								</div>
+							}
+							<div class="biz-cat-panel biz-cat-panel--allsubs" data-panel-group="__all_subs__" hidden>
+								<div class="biz-cat-panel-grid biz-cat-panel-grid--allsubs">
+									for _, c := range vm.CategoryButtons {
+										<button type="button" class="biz-cat-row-btn" data-cat={ c.Key } data-parent-group={ c.GroupSlug } aria-pressed="false" title={ c.FullLabel }>
+											if c.Icon != "" {
+												<span class="biz-cat-icon" aria-hidden="true">{ c.Icon }</span>
+											}
+											<span class="biz-cat-row-label">{ c.Label }</span>
+											<span class="biz-cat-count">{ fmt.Sprintf("%d", c.Count) }</span>
+										</button>
+									}
+								</div>
+							</div>
+						</div>
+						<div class="biz-lmia-bar" id="biz-lmia-bar" hidden>
+							<span class="biz-lmia-bar-text">Showing employers with ESDC Positive LMIAs (2024–2026)</span>
+							<a class="biz-lmia-bar-link" href="/business/lmia">View full LMIA audit table →</a>
 						</div>
 					</div>
 				</div>
@@ -134,6 +183,14 @@ templ Businesses(vm views.BusinessesViewModel) {
 					<div class="selector-bar biz-view-bar" role="group" aria-label="Map display">
 						<span class="selector-bar-label">Map</span>
 						<div class="selector-bar-btns">
+							<button type="button" class="selector-bar-btn" id="biz-toggle-locate" aria-pressed="false" title="Sort results closest to my location">
+								<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
+								<span>Near me</span>
+							</button>
+							<button type="button" class="selector-bar-btn" id="biz-toggle-bounds" aria-pressed="false" title="Show only businesses visible in the current map view">
+								<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>
+								<span>In map view</span>
+							</button>
 							<button type="button" class="selector-bar-btn active" id="biz-toggle-grid" aria-pressed="true" title="Group nearby businesses into a density grid when zoomed out">
 								<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
 								<span>Density grid</span>
@@ -144,6 +201,7 @@ templ Businesses(vm views.BusinessesViewModel) {
 							</button>
 						</div>
 					</div>
+					<span class="biz-locate-err" id="biz-locate-err" role="status" aria-live="polite" hidden></span>
 				</div>
 
 				@components.LeafletMap(components.MapProps{
@@ -153,9 +211,11 @@ templ Businesses(vm views.BusinessesViewModel) {
 					Scripts:   []string{"/static/businesses/businesses-map.js"},
 				})
 			</div>
-			<footer class="term-panel-footer">
-				@businessesSourceFooter()
-			</footer>
 		</section>
+
+		<aside class="biz-disclaimer" aria-label="Data and submissions">
+			<div class="biz-disclaimer-title">Data &amp; Submissions</div>
+			@businessesSourceFooter()
+		</aside>
 	}
 }

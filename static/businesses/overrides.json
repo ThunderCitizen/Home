@@ -2,7 +2,7 @@
   "include": [
     {
       "name": "Jimmy John's",
-      "category": "Food & Drink",
+      "category": "Fast Food & Takeout",
       "subcategory": "sandwich_shop",
       "address": "1165 Arthur St W, Unit 4",
       "postcode": "P7E 6E2",
@@ -10,14 +10,14 @@
     },
     {
       "name": "Superior HEMA",
-      "category": "Arts, Fitness & Recreation",
+      "category": "Gyms & Fitness",
       "subcategory": "martial_arts_club",
       "phone": "(807) 629-0622",
       "website": "https://www.superiorhema.com/"
     },
     {
       "name": "Autumnwood Counseling",
-      "category": "Health & Wellness",
+      "category": "Counselling & Mental Health",
       "subcategory": "counseling",
       "address": "385 Hebert St Rear entrance",
       "postcode": "P7A 5N1",
@@ -26,7 +26,7 @@
     },
     {
       "name": "Nails by Norma",
-      "category": "Personal Care & Beauty",
+      "category": "Spas, Nails & Beauty",
       "subcategory": "beauty_salon",
       "address": "620 McBain St",
       "postcode": "P7C 2Y3",
@@ -43,7 +43,7 @@
     },
     {
       "name": "Pinoy Sari - Sari Store",
-      "category": "Retail & Shopping",
+      "category": "Grocery & Markets",
       "subcategory": "grocery_store",
       "address": "2142 Begin St E",
       "postcode": "P7E 5L6",
@@ -51,7 +51,7 @@
     },
     {
       "name": "Maloney Timber",
-      "category": "Trades & Construction",
+      "category": "Mining, Forestry & Industrial",
       "subcategory": "logging_service",
       "address": "72 Algonquin Ave S",
       "postcode": "P7B 4S6",
@@ -59,7 +59,7 @@
     },
     {
       "name": "Don Hickey Royal LePage Lannon Realty Brokerage, Sales Representative",
-      "category": "Finance & Real Estate",
+      "category": "Real Estate & Rentals",
       "subcategory": "real_estate_agent",
       "address": "1141 Barton St",
       "postcode": "P7B 5N3",
@@ -68,7 +68,7 @@
     },
     {
       "name": "Black Tigers Taekwondo Master Jung",
-      "category": "Arts, Fitness & Recreation",
+      "category": "Gyms & Fitness",
       "subcategory": "martial_arts_club",
       "address": "1020 Dawson Rd",
       "postcode": "P7B 1K6",
@@ -76,7 +76,7 @@
     },
     {
       "name": "Heather McLeod Financial Consultant",
-      "category": "Finance & Real Estate",
+      "category": "Insurance & Financial",
       "subcategory": "financial_service",
       "address": "1113 Jade Ct, Suite 100",
       "postcode": "P7B 6M7",
@@ -85,7 +85,7 @@
     },
     {
       "name": "Perogies By Maybellina",
-      "category": "Food & Drink",
+      "category": "Restaurants",
       "subcategory": "ukrainian_restaurant",
       "address": "212 Miles St E Ste 011",
       "postcode": "P7C 1J6",
@@ -93,7 +93,7 @@
     },
     {
       "name": "Donlar Holdings Inc",
-      "category": "Finance & Real Estate",
+      "category": "Real Estate & Rentals",
       "subcategory": "real_estate_service",
       "address": "481 Hodder Ave",
       "postcode": "P7A 1V3"
@@ -108,7 +108,7 @@
     },
     {
       "name": "Sjoholm Design",
-      "category": "Personal Care & Beauty",
+      "category": "Hair & Barbers",
       "subcategory": "hair_salon",
       "address": "605 Hewitson St",
       "postcode": "P7B 5V5",
@@ -116,7 +116,7 @@
     },
     {
       "name": "George Ioannidis - Broker Signature North Realty Ltd",
-      "category": "Finance & Real Estate",
+      "category": "Real Estate & Rentals",
       "subcategory": "real_estate_agent",
       "address": "291 Court St N",
       "postcode": "P7A",
@@ -125,19 +125,52 @@
     },
     {
       "name": "North Star Wellness & Consulting",
-      "category": "Health & Wellness",
+      "category": "Counselling & Mental Health",
       "subcategory": "counseling",
       "address": "8A Cumberland St N, Suite 208",
       "postcode": "P7A 4L1",
       "phone": "(807) 464-2122",
       "website": "https://www.northstarwellnessco.com/"
+    },
+    {
+      "name": "Evergreen Pharmacy",
+      "category": "Pharmacy",
+      "subcategory": "pharmacy",
+      "address": "150 King George's Park Dr, Rosslyn",
+      "postcode": "P7K 0J5",
+      "phone": "(807) 939-2007",
+      "website": "https://evergreenrx.ca/",
+      "lat": 48.3622707,
+      "lon": -89.4153
+    },
+    {
+      "name": "P0T's 2G0",
+      "category": "Gifts, Crafts & Florists",
+      "subcategory": "pottery",
+      "address": "396 Nicholetts Rd, Murillo",
+      "postcode": "P0T 2G0",
+      "phone": "(807) 621-1462",
+      "website": "https://p0ts2g0.myshopify.com/",
+      "lat": 48.4326057,
+      "lon": -89.4487534
+    },
+    {
+      "name": "Alan Dickson Photography",
+      "category": "Tech & Media",
+      "subcategory": "photographer",
+      "address": "900 Central Avenue",
+      "postcode": "P7B 7A6",
+      "phone": "(807) 345-6704",
+      "website": "https://alan-dickson-photography-inc-thunder-bay.thunderbaydirect.ca/",
+      "lat": 48.4110237,
+      "lon": -89.2708565
     }
   ],
   "reclassify": [
     {
       "name": "Newfie's Pub",
       "address": "513 Victoria",
-      "category": "Food & Drink",
+      "category": "Bars & Pubs",
       "website": "https://www.facebook.com/newfiespub/",
       "reason": "Broken newfiespub.com website replaced with active Facebook page; reclassified from dance_club to Food & Drink"
     },
@@ -151,8 +184,495 @@
       "name": "Virgin Mobile",
       "address": "1000 Fort William",
       "new_name": "Virgin Plus",
-      "category": "Retail & Shopping",
+      "category": "General Retail",
       "reason": "Virgin Mobile rebranded to Virgin Plus"
+    },
+    {
+      "name": "FreshCo Pharmacy",
+      "address": "70 Court",
+      "new_name": "FreshCo",
+      "category": "Grocery & Markets",
+      "reason": "Full FreshCo grocery store at 70 Court St N misnamed/classified as pharmacy by Overture"
+    },
+    {
+      "name": "Metro Pharmacy",
+      "address": "640 River",
+      "new_name": "Metro",
+      "category": "Grocery & Markets",
+      "reason": "Full Metro grocery store at 640 River St misnamed/classified as pharmacy by Overture"
+    },
+    {
+      "name": "Real Canadian Superstore Carri",
+      "address": "971 Carrick",
+      "new_name": "Real Canadian Superstore",
+      "category": "Grocery & Markets",
+      "reason": "Fix Overture truncated name 'Carri'"
+    },
+    {
+      "name": "Wholesale Club Fort William Ro",
+      "address": "319 Fort William",
+      "new_name": "Wholesale Club",
+      "category": "Grocery & Markets",
+      "reason": "Fix Overture truncated name and move from Professional Services/wholesaler to Grocery & Markets"
+    },
+    {
+      "name": "Parmalat Canada",
+      "address": "134 Waterloo",
+      "category": "Mining, Forestry & Industrial",
+      "reason": "Dairy processing plant/distribution depot, not a retail grocery store"
+    },
+    {
+      "name": "Academy Pharmacy & Clinic - Oak Medical Arts",
+      "address": "389 Oliver",
+      "category": "Pharmacy",
+      "reason": "Overture tagged as generic health_care; operates as Oak Medical Arts pharmacy"
+    },
+    {
+      "name": "Marostica Hyundai",
+      "address": "1142 Alloy",
+      "category": "Car Dealerships",
+      "reason": "Overture misclassified car dealership as arts_and_entertainment"
+    },
+    {
+      "name": "Sunset Memorial Gardens",
+      "address": "920 Tungsten",
+      "category": "Home, Cleaning & Storage",
+      "reason": "Overture misclassified cemetery/memorial gardens as zoo"
+    },
+    {
+      "name": "Music Workshop - School and Store",
+      "address": "430 Waterloo",
+      "category": "General Retail",
+      "reason": "Music store (retail instruments + lessons)"
+    },
+    {
+      "name": "The Hive Thunder Bay",
+      "address": "71 Algoma",
+      "new_name": "The Hive Studio & Espresso Bar",
+      "reason": "Official name after DIY Studio rebrand"
+    },
+    {
+      "name": "Da Vinci Centre",
+      "address": "340 Waterloo",
+      "category": "Entertainment & Arts",
+      "reason": "Banquet/event venue misclassified as party_and_event_planning"
+    },
+    {
+      "name": "CLE Coliseum",
+      "address": "Northern Ave",
+      "category": "Entertainment & Arts",
+      "reason": "Event venue misclassified as party_and_event_planning"
+    },
+    {
+      "name": "Columbus Centre",
+      "address": "301 May",
+      "category": "Entertainment & Arts",
+      "reason": "Banquet/event venue misclassified as party_and_event_planning"
+    },
+    {
+      "name": "Italian Cultural Centre",
+      "address": "132 Algoma",
+      "category": "Entertainment & Arts",
+      "reason": "Cultural/event hall misclassified as party_and_event_planning"
+    },
+    {
+      "name": "The Chanterelle",
+      "address": "206 Park",
+      "category": "Entertainment & Arts",
+      "reason": "Event venue misclassified as party_and_event_planning"
+    },
+    {
+      "name": "Mariners Hall",
+      "address": "2201 Sleeping Giant",
+      "category": "Entertainment & Arts",
+      "reason": "Event hall misclassified as party_and_event_planning"
+    },
+    {
+      "name": "Port Arthur Polish Hall",
+      "address": "102 Court",
+      "category": "Entertainment & Arts",
+      "reason": "Event hall misclassified as party_and_event_planning"
+    },
+    {
+      "name": "The Outset",
+      "address": "610 Simpson",
+      "category": "Entertainment & Arts",
+      "reason": "Event venue misclassified as party_and_event_planning"
+    },
+    {
+      "name": "Thunder Oak Cheese Farm",
+      "address": "611 Boundary",
+      "category": "Grocery & Markets",
+      "reason": "Cheese farm/shop misclassified via BBB"
+    },
+    {
+      "name": "Haywire Farm",
+      "address": "425 Northern",
+      "category": "Grocery & Markets",
+      "reason": "Farmers' market vendor misclassified via Farm Tours tag"
+    },
+    {
+      "name": "Iron Range",
+      "address": "1141 Golf Links",
+      "category": "Taxis, Buses & Car Rentals",
+      "reason": "Bus line tagged generic travel_and_transportation"
+    },
+    {
+      "name": "Ontario Northland",
+      "address": "1475 Walsh",
+      "category": "Taxis, Buses & Car Rentals",
+      "reason": "Intercity bus/rail carrier tagged generic Transportation"
+    },
+    {
+      "name": "Discount Car",
+      "address": "882 Copper",
+      "category": "Taxis, Buses & Car Rentals",
+      "reason": "Car rental tagged generic rental_service"
+    },
+    {
+      "name": "Gardewine",
+      "address": "230 Main",
+      "category": "Shipping & Logistics",
+      "reason": "Freight carrier tagged travel_and_transportation"
+    },
+    {
+      "name": "Lakehead Shipping Company Ltd",
+      "address": "100 Main",
+      "category": "Shipping & Logistics",
+      "reason": "Marine shipping company tagged travel_and_transportation"
+    },
+    {
+      "name": "BDO Canada LLP",
+      "category": "Accounting & Tax",
+      "reason": "Accounting firm (mistagged b2b_marketing_consultant by Overture / generic financial by Chamber)"
+    },
+    {
+      "name": "Stella Software Solutions Inc",
+      "address": "309 Finlayson",
+      "website": "https://stellasoftwaresolutions.ca/",
+      "reason": "Add official website for Stella Software Solutions Inc"
+    },
+    {
+      "name": "How Sweet It Is",
+      "category": "Cafés & Bakeries",
+      "reason": "Sweets/bakery listed on thunderbaylocal /food"
+    },
+    {
+      "name": "Ornge Transport Medicine",
+      "address": "2027 Derek Burney",
+      "category": "Clinics & Medical",
+      "reason": "Air ambulance medical transport tagged generic travel_and_transportation"
+    },
+    {
+      "name": "Zoom",
+      "address": "18 Court",
+      "category": "Shipping & Logistics",
+      "reason": "Local delivery/courier (zoomitover.com) tagged generic travel_and_transportation"
+    },
+    {
+      "name": "Touch Unwired",
+      "website": "https://touchunwired.com/",
+      "reason": "Normalize all Touch Unwired locations (fixes .org and /how-to-buy/ links) to root https://touchunwired.com/"
+    },
+    {
+      "name": "Resolute FP Canada Inc.",
+      "category": "Mining, Forestry & Industrial",
+      "reason": "Resolute Forest Products subsidiary (forestry/pulp & paper)"
+    },
+    {
+      "name": "Dollar Tree",
+      "category": "General Retail",
+      "reason": "Dollar store mistagged convenience_store by Overture"
+    },
+    {
+      "name": "Lakehead Inkjet and Toner featuring Battery Doctors",
+      "category": "General Retail",
+      "reason": "Printer ink & battery retailer, not a medical doctor"
+    },
+    {
+      "name": "Allure Medi-Spa",
+      "category": "Spas, Nails & Beauty",
+      "reason": "Medi-spa mistagged public_health_clinic by Overture"
+    },
+    {
+      "name": "Big Pines Trailer Sales Ltd",
+      "address": "344 Cumberland",
+      "category": "Car Dealerships",
+      "reason": "Overture mistagged trailer dealership as fueling_station"
+    },
+    {
+      "name": "Tirecraft Thunder Bay",
+      "address": "950 Chippewa",
+      "category": "Mechanics & Auto Repair",
+      "reason": "Overture/OSM mistagged tire shop as gas_station"
+    },
+    {
+      "name": "Northwest Petroleum Equipment Ltd",
+      "address": "400 Gore",
+      "category": "Mining, Forestry & Industrial",
+      "reason": "Industrial fuel equipment supplier mistagged fueling_station"
+    },
+    {
+      "name": "Superior Propane Regional Office",
+      "address": "1265 East Arthur",
+      "category": "Mining, Forestry & Industrial",
+      "reason": "Regional office mistagged gas_station"
+    },
+    {
+      "name": "Unleashed Fighting Fitness & 24/7 GRIT Fitness",
+      "address": "430 Waterloo",
+      "website": "https://unleashedfightingfitness.ca/",
+      "reason": "Canonical HTTPS website URL"
+    },
+    {
+      "name": "Tom Jones",
+      "address": "560 Squier",
+      "category": "Construction & Contracting",
+      "reason": "General contractor (tomjonescorp.com) uncategorized in Other Services"
+    },
+    {
+      "name": "Modstruct Inc",
+      "address": "1820 Bailey",
+      "category": "Construction & Contracting",
+      "reason": "Modular construction company (RCIP) uncategorized in Other Services"
+    },
+    {
+      "name": "Groundhogs",
+      "address": "415 Fort William",
+      "category": "Construction & Contracting",
+      "reason": "Foundation repair contractor (groundhogs.ca) uncategorized in Other Services"
+    },
+    {
+      "name": "ALS Canada Ltd",
+      "address": "1081 Barton",
+      "category": "Mining, Forestry & Industrial",
+      "reason": "Minerals/environmental testing lab (RCIP) uncategorized in Other Services"
+    },
+    {
+      "name": "Epiroc",
+      "address": "1239 Amber",
+      "category": "Mining, Forestry & Industrial",
+      "reason": "Mining equipment supplier uncategorized in Other Services"
+    },
+    {
+      "name": "G3 Canada Ltd.- Grain Terminal",
+      "address": "200 Darrel",
+      "category": "Mining, Forestry & Industrial",
+      "reason": "Grain terminal (RCIP) uncategorized in Other Services"
+    },
+    {
+      "name": "GREEN TM RESOURCES (CANADA) LTD.",
+      "category": "Mining, Forestry & Industrial",
+      "reason": "Natural resources / forestry (LMIA) uncategorized in Other Services"
+    },
+    {
+      "name": "Eco Carbon Foam Inc.",
+      "address": "94 Vibert",
+      "category": "Mining, Forestry & Industrial",
+      "reason": "Industrial foam manufacturer (RCIP) uncategorized in Other Services"
+    },
+    {
+      "name": "FRP SYSTEMS LTD.",
+      "address": "804 MADDONNELL",
+      "category": "Mining, Forestry & Industrial",
+      "reason": "Industrial fiberglass/FRP fabrication (RCIP) uncategorized in Other Services"
+    },
+    {
+      "name": "Focus NDTIS INC.",
+      "address": "821 North Vickers",
+      "category": "Mining, Forestry & Industrial",
+      "reason": "Industrial non-destructive testing (RCIP) uncategorized in Other Services"
+    },
+    {
+      "name": "S.R.C Coating Systems",
+      "address": "1163 Waterford",
+      "category": "Mining, Forestry & Industrial",
+      "reason": "Industrial coating systems (RCIP) uncategorized in Other Services"
+    },
+    {
+      "name": "Royal Paan",
+      "address": "1186 Memorial",
+      "category": "Restaurants",
+      "reason": "Restaurant chain (RCIP) uncategorized in Other Services"
+    },
+    {
+      "name": "Laviche",
+      "category": "Cafés & Bakeries",
+      "reason": "Café (lavichecafe.ca) uncategorized in Other Services"
+    },
+    {
+      "name": "Red River Dogs by; The Neighbours Cooking",
+      "category": "Fast Food & Takeout",
+      "reason": "Takeout / food stand uncategorized in Other Services"
+    },
+    {
+      "name": "Tarrymore Farm",
+      "address": "425 Northern",
+      "category": "Grocery & Markets",
+      "reason": "Local farm tagged Locally Made uncategorized in Other Services"
+    },
+    {
+      "name": "Yardwerks Tbay",
+      "address": "311 Euclid",
+      "category": "Landscaping & Yard",
+      "reason": "Lawn & yard service uncategorized in Other Services"
+    },
+    {
+      "name": "Mad Jack's Well Shack",
+      "address": "176 Clavet",
+      "category": "Plumbers & HVAC",
+      "reason": "Water well & pump service uncategorized in Other Services"
+    },
+    {
+      "name": "Rainbow International of Thunder Bay",
+      "address": "636 Squier",
+      "category": "Home, Cleaning & Storage",
+      "reason": "Property restoration & cleaning uncategorized in Other Services"
+    },
+    {
+      "name": "Riverside Cemetery Company of Port Arthur",
+      "category": "Home, Cleaning & Storage",
+      "reason": "Cemetery tagged personal_services by Chamber"
+    },
+    {
+      "name": "Niigaani Air",
+      "address": "648 Squier",
+      "category": "Airlines & Travel",
+      "reason": "Charter airline uncategorized in Other Services"
+    },
+    {
+      "name": "Private Air Inc.",
+      "address": "2039 DEREK BURNEY",
+      "category": "Airlines & Travel",
+      "reason": "Charter aviation at airport uncategorized in Other Services"
+    },
+    {
+      "name": "Levaero Group Inc.",
+      "address": "2039 Derek Burney",
+      "category": "Airlines & Travel",
+      "reason": "Aviation company at airport uncategorized in Other Services"
+    },
+    {
+      "name": "Propjet Management Canada Inc.",
+      "address": "2039 DEREK BURNEY",
+      "category": "Airlines & Travel",
+      "reason": "Aircraft management at airport uncategorized in Other Services"
+    },
+    {
+      "name": "NDK Air Ltd.",
+      "address": "490 Adams",
+      "category": "Airlines & Travel",
+      "reason": "Air service uncategorized in Other Services"
+    },
+    {
+      "name": "Lakehead Tug Boats Inc.",
+      "address": "Carpenter",
+      "category": "Shipping & Logistics",
+      "reason": "Marine tugboat service uncategorized in Other Services"
+    },
+    {
+      "name": "Verticals 'N Visions Ltd",
+      "address": "301 May",
+      "category": "Home & Garden",
+      "reason": "Window blinds & interiors uncategorized in Other Services"
+    },
+    {
+      "name": "Taytertatts",
+      "category": "Tattoos & Piercing",
+      "reason": "Tattoo artist uncategorized in Other Services"
+    },
+    {
+      "name": "The Vault – Thunder Bay Co-Work",
+      "category": "Professional Services",
+      "reason": "Coworking space uncategorized in Other Services"
+    },
+    {
+      "name": "Mobilecare",
+      "address": "1000 Fort William",
+      "category": "Tech & Media",
+      "reason": "Phone & electronics repair (RCIP) uncategorized in Other Services"
+    },
+    {
+      "name": "Motion LP",
+      "address": "1154 Roland",
+      "category": "Health & Wellness",
+      "reason": "Mobility & home medical equipment (RCIP) uncategorized in Other Services"
+    },
+    {
+      "name": "Optimum ProHealth Care Inc.",
+      "address": "641",
+      "category": "Health & Wellness",
+      "reason": "Healthcare provider uncategorized in Other Services"
+    },
+    {
+      "name": "AAMAA Care",
+      "address": "132 May",
+      "category": "Senior & Home Care",
+      "reason": "Home care agency uncategorized in Other Services"
+    },
+    {
+      "name": "Nursesdeal Aide Care Inc.",
+      "address": "350 Wentworth",
+      "category": "Senior & Home Care",
+      "reason": "Home care / nursing aides uncategorized in Other Services"
+    },
+    {
+      "name": "Matawa First Nations Management",
+      "address": "200 N Lillie",
+      "category": "Community & Non-Profits",
+      "reason": "First Nations tribal council / organization (RCIP & LMIA)"
+    },
+    {
+      "name": "Bingwi Neyaashi Anishinaabek",
+      "address": "292 Court",
+      "category": "Community & Non-Profits",
+      "reason": "First Nation administrative office (RCIP)"
+    },
+    {
+      "name": "OPTIONS NORTHWEST",
+      "address": "95 N. Cumberland",
+      "category": "Community & Non-Profits",
+      "reason": "Non-profit community support agency (RCIP)"
+    },
+    {
+      "name": "OPSEU Local 720",
+      "address": "326 Memorial",
+      "category": "Community & Non-Profits",
+      "reason": "Labour union local uncategorized in Other Services"
+    },
+    {
+      "name": "OECTA Secondary",
+      "category": "Community & Non-Profits",
+      "reason": "Teachers' union local uncategorized in Other Services"
+    },
+    {
+      "name": "Woodland Heritage Northwest",
+      "address": "280 Pearl",
+      "category": "Community & Non-Profits",
+      "reason": "Heritage non-profit uncategorized in Other Services"
+    },
+    {
+      "name": "Talent Beyond Boundaries",
+      "category": "Community & Non-Profits",
+      "reason": "Non-profit organization tagged personal_services by Chamber"
+    },
+    {
+      "name": "Fun-Tastic Castles",
+      "address": "25 Marlborough",
+      "category": "Entertainment & Arts",
+      "reason": "Party & event bouncy castle rentals (RCIP)"
+    },
+    {
+      "name": "Stuffy Riders",
+      "address": "1000 Fort william",
+      "category": "Entertainment & Arts",
+      "reason": "Mall ride-on entertainment (RCIP)"
+    },
+    {
+      "name": "Carrie's",
+      "address": "61 Windemere",
+      "new_name": "Carrie's Corner",
+      "reason": "Use full Just the Menu name instead of OSM short name"
     }
   ],
   "merge": [
@@ -384,6 +904,265 @@
       "into_name": "Studio West Salon & Spa - A Paul Mitchell Focus Salon",
       "into_address": "122 Frederica",
       "reason": "Corporations Canada legal-entity duplicate at 122 Frederica St E"
+    },
+    {
+      "from_name": "No Frills",
+      "from_address": "425 Edward",
+      "into_name": "Darcy's NOFRILLS Thunder Bay",
+      "into_address": "425 Edward",
+      "reason": "Ontario Alcohol duplicate at 425 Edward St N"
+    },
+    {
+      "from_name": "Tetiana & Roman's NOFRILLS Thu",
+      "from_address": "1020 Dawson",
+      "into_name": "No Frills",
+      "into_address": "1020 Dawson",
+      "reason": "Overture truncated duplicate at 1020 Dawson Rd"
+    },
+    {
+      "from_name": "Safeway",
+      "from_address": "1. 115 Arthur",
+      "into_name": "Safeway",
+      "into_address": "115 West Arthur",
+      "reason": "Multi-address RCIP listing merged into Arthur St W Safeway (preserves RCIP status)"
+    },
+    {
+      "from_name": "The Real Canadian Warehouse Store",
+      "into_name": "Wholesale Club Fort William Ro",
+      "into_address": "319 Fort William",
+      "reason": "OSM duplicate 17m from Wholesale Club at 319 Fort William Rd"
+    },
+    {
+      "from_name": "Pharmaprix",
+      "from_address": "1001 Ridgeway",
+      "into_name": "Shoppers Simply Pharmacy",
+      "into_address": "1001 Ridgeway",
+      "reason": "Overture French-name duplicate of Shoppers Simply Pharmacy"
+    },
+    {
+      "from_name": "Pharmaprix",
+      "from_address": "320 Arundel",
+      "into_name": "Shoppers Drug Mart",
+      "into_address": "320 Arundel",
+      "reason": "Overture French-name duplicate of Shoppers Drug Mart"
+    },
+    {
+      "from_name": "Edoardo Veneruz Pharmacy Ltd - Shoppers Drug Mart 677 & 679",
+      "from_address": "900 E Arthur",
+      "into_name": "Shoppers Drug Mart",
+      "into_address": "900 Arthur",
+      "reason": "Multi-store RCIP franchisee listing merged into 900 Arthur St E Shoppers (preserves RCIP status)"
+    },
+    {
+      "from_name": "Shoppers Drug Mart 681 and Shoppers Drug Mart 1312",
+      "from_address": "572 Arthur",
+      "into_name": "Shoppers Drug Mart",
+      "into_address": "572 W. Arthur",
+      "reason": "Multi-store RCIP listing merged into 572 W Arthur St Shoppers (preserves RCIP status)"
+    },
+    {
+      "from_name": "Baggage Building Arts Centre",
+      "from_address": "2200 Prince Arthur",
+      "into_name": "Baggage Building Arts Centre",
+      "into_address": "2200 Sleeping Giant",
+      "reason": "Visit Thunder Bay duplicate with bad Neebing geocode; preserves website on correct Marina Park pin"
+    },
+    {
+      "from_name": "Avila Music School",
+      "from_address": "1303 Broadmore",
+      "into_name": "Avila Music School",
+      "into_address": "440 Balmoral",
+      "reason": "Duplicate residential address listing (same phone 807-623-9398)"
+    },
+    {
+      "from_name": "Rosslyn Pharmacy",
+      "into_name": "Evergreen Pharmacy",
+      "into_address": "150 King George",
+      "reason": "Same Rosslyn location (Evergreen Pharmacy Rosslyn at 150 King George's Park Dr)"
+    },
+    {
+      "from_name": "Cineplex",
+      "from_address": "850 May",
+      "into_name": "SilverCity Thunder Bay Cinemas",
+      "into_address": "850 North, May",
+      "reason": "Duplicate Overture listing for SilverCity Thunder Bay Cinemas at 850 May St N"
+    },
+    {
+      "from_name": "Co.Lab Gallery",
+      "into_name": "Co. Lab Art Gallery",
+      "into_address": "251 Red River",
+      "reason": "Waterfront BIA duplicate of Co. Lab Art Gallery"
+    },
+    {
+      "from_name": "Northern Lights Gallery & Studio",
+      "into_name": "Northern Lights Gallery",
+      "into_address": "316 Bay",
+      "reason": "Thunder Bay Local duplicate of Northern Lights Gallery"
+    },
+    {
+      "from_name": "DIY Studio Thunder Bay",
+      "into_name": "The Hive Thunder Bay",
+      "into_address": "71 Algoma",
+      "reason": "Former name of The Hive Studio & Espresso Bar at 71 Algoma St S"
+    },
+    {
+      "from_name": "The Hive Studio & Espresso Bar",
+      "into_name": "The Hive Thunder Bay",
+      "into_address": "71 Algoma",
+      "reason": "Bay & Algoma BIA duplicate of The Hive Thunder Bay at 71 Algoma St S (preserves neighbourhood)"
+    },
+    {
+      "from_name": "Wasabi",
+      "into_name": "Wasabi Japanese Restaurant",
+      "into_address": "538 Arthur",
+      "reason": "Thunder Bay Local short-name duplicate at 538 Arthur St W"
+    },
+    {
+      "from_name": "61 Beauty Bar",
+      "into_name": "61 Beauty Bar Medi Spa",
+      "into_address": "530 10th",
+      "reason": "Thunder Bay Local short-name duplicate"
+    },
+    {
+      "from_name": "Bloomers and the Brownhouse",
+      "into_name": "Bloomers and The Brownhouse Chocolates",
+      "into_address": "330 Archibald",
+      "reason": "Thunder Bay Local short-name duplicate"
+    },
+    {
+      "from_name": "Club Cappuccino",
+      "into_name": "Club Cappuccino Cafe & Desserts",
+      "into_address": "595 Arthur",
+      "reason": "Thunder Bay Local short-name duplicate"
+    },
+    {
+      "from_name": "Daytona’s",
+      "into_name": "Daytona’s Kitchen",
+      "into_address": "965A Cobalt",
+      "reason": "Thunder Bay Local short-name duplicate"
+    },
+    {
+      "from_name": "Dolce",
+      "into_name": "Dolce Coffee House",
+      "into_address": "345 Kingsway",
+      "reason": "Thunder Bay Local short-name duplicate"
+    },
+    {
+      "from_name": "George’s Market",
+      "into_name": "George's Market and Celebrations",
+      "into_address": "14 Balsam",
+      "reason": "Thunder Bay Local short-name duplicate"
+    },
+    {
+      "from_name": "Golden Bakery",
+      "into_name": "Golden Bakery & Pizza",
+      "into_address": "2617 Arthur",
+      "reason": "Thunder Bay Local short-name duplicate"
+    },
+    {
+      "from_name": "Rose Valley Lodge",
+      "into_name": "Rose Valley Lodge and Restaurant (Gillies)",
+      "into_address": "56 Rose Valley",
+      "reason": "Thunder Bay Local short-name duplicate"
+    },
+    {
+      "from_name": "The Posh Posy",
+      "into_name": "The Posh Posy-Thunder Bay Flowers",
+      "into_address": "2060 HWY-61",
+      "reason": "Thunder Bay Local short-name duplicate"
+    },
+    {
+      "from_name": "Vanderwees",
+      "into_name": "Vanderwees Garden Gallery",
+      "into_address": "6488 Mapleward",
+      "reason": "Thunder Bay Local short-name duplicate"
+    },
+    {
+      "from_name": "JKS Enterprises - DIAMOND TAXI",
+      "from_address": "113 Leith",
+      "into_name": "Call Diamond Taxi",
+      "into_address": "113 Leith",
+      "reason": "RCIP corporate-prefixed duplicate of Call Diamond Taxi (preserves RCIP status)"
+    },
+    {
+      "from_name": "Kasper Bus Lines",
+      "from_address": "947 Memorial",
+      "into_name": "Kasper Transportation",
+      "into_address": "947 Memorial",
+      "reason": "Duplicate of Kasper Transportation at 947 Memorial Ave (preserves RCIP status under official brand name)"
+    },
+    {
+      "from_name": "Thunder Bay Store",
+      "from_address": "585 Memorial",
+      "into_name": "CAA Thunder Bay",
+      "into_address": "585 Memorial",
+      "reason": "Overture duplicate of CAA Thunder Bay store URL at 585 Memorial Ave"
+    },
+    {
+      "from_name": "Porter Airlines Thunder Bay Office",
+      "into_name": "Porter Airlines Inc.",
+      "into_address": "100 Princess",
+      "reason": "Overture stub duplicate of Porter Airlines Inc. at Thunder Bay Airport"
+    },
+    {
+      "from_name": "RD CAP INC. - Beaux Daddy's",
+      "from_address": "1575",
+      "into_name": "Beaux Daddy's",
+      "into_address": "1575 HWY-61",
+      "reason": "RCIP corporate-prefixed duplicate of Beaux Daddy's (preserves RCIP status)"
+    },
+    {
+      "from_name": "Thunder Apple North Inc.- Applebees",
+      "from_address": "1155 Alloy",
+      "into_name": "Applebee's Grill and Bar",
+      "into_address": "1155 Alloy",
+      "reason": "RCIP corporate-prefixed duplicate of Applebee's Grill and Bar (preserves RCIP status)"
+    },
+    {
+      "from_name": "Societa Italiana Di Benevolenza Principe Di Piemonte of Fort William- Davinci Centre",
+      "from_address": "340 Waterloo",
+      "into_name": "Da Vinci Centre",
+      "into_address": "340 Waterloo",
+      "reason": "RCIP legal-name duplicate of Da Vinci Centre (preserves RCIP status)"
+    },
+    {
+      "from_name": "The Da Vinci",
+      "into_name": "Da Vinci Centre",
+      "into_address": "340 Waterloo",
+      "reason": "Thunder Bay Local short-name duplicate of Da Vinci Centre"
+    },
+    {
+      "from_name": "Liquor Control Board of Ontario",
+      "from_address": "969 Fort William",
+      "into_name": "LCBO",
+      "into_address": "969 Fort William",
+      "reason": "Overture full-name duplicate of LCBO at 969 Fort William Rd"
+    },
+    {
+      "from_name": "Unleashed Fighting Fitness",
+      "from_address": "686 Memorial",
+      "into_name": "Unleashed Fighting Fitness & 24/7 GRIT Fitness",
+      "into_address": "430 Waterloo",
+      "reason": "Old 686 Memorial Ave listing (with bogus salvationarmy.ca URL on Overture); gym operates at 430 Waterloo St S"
+    },
+    {
+      "from_name": "Jordan- Lot 88",
+      "from_address": "45 Court",
+      "into_name": "Lot 88 Steakhouse and Bar",
+      "into_address": "45 Court",
+      "reason": "RCIP duplicate of Lot 88 Steakhouse and Bar at 45 Court St S (preserves RCIP status)"
+    },
+    {
+      "from_name": "CAA North & East Ontario",
+      "into_name": "CAA Thunder Bay",
+      "into_address": "585 Memorial",
+      "reason": "Chamber regional-name duplicate of CAA Thunder Bay"
+    },
+    {
+      "from_name": "Matawa First Nations",
+      "into_name": "Matawa First Nations Management",
+      "into_address": "200 N Lillie",
+      "reason": "Chamber duplicate of Matawa First Nations Management (preserves RCIP, LMIA & website)"
     }
   ],
   "exclude": [
@@ -825,6 +1604,79 @@
     {
       "name": "angelo pizza",
       "reason": "Duplicate OSM listing of Angelo's Pizza & Sub (470 Hodder Ave)"
+    },
+    {
+      "name": "Thunder Bay Farmers' Market",
+      "address": "no longer running",
+      "reason": "Closed (Overture address literally says 'no longer running')"
+    },
+    {
+      "name": "Safeway",
+      "address": "70 Court",
+      "reason": "Permanently closed; storefront is now FreshCo"
+    },
+    {
+      "name": "Safeway on Arthur",
+      "reason": "Duplicate/misclassified Thunder Bay Local listing (Clothing & Dress) of Safeway at 115 Arthur St W"
+    },
+    {
+      "name": "Renco Foods",
+      "address": "Victoria Ave",
+      "reason": "Stale Overture listing; location is now Family Foods Centennial (same phone 807-939-3947)"
+    },
+    {
+      "name": "Mazda",
+      "reason": "Stale/bare OSM pin; dealership is Half-Way Motors Mazda at 545 13th Ave"
+    },
+    {
+      "name": "Pharmaprix",
+      "address": "285 Memorial",
+      "reason": "Overture French-name duplicate at 285 Memorial Ave (Shoppers Home Health Care)"
+    },
+    {
+      "name": "Martin Wonderland's Magic",
+      "address": "337 Heron",
+      "reason": "Stale residential Overture listing with dead website (martinsmagicshow.com)"
+    },
+    {
+      "name": "CITY OF THUNDER BAY PARKING AUTHORITY",
+      "address": "111 Syndicate",
+      "reason": "Municipal parking authority, not a private business"
+    },
+    {
+      "name": "Kevin Holland - MPP for Thunder Bay - Atikokan",
+      "address": "774 James",
+      "reason": "Political constituency office, not a business"
+    },
+    {
+      "name": "Lise Vaugeois",
+      "address": "272 Park",
+      "reason": "Political constituency office, not a business"
+    },
+    {
+      "name": "Ontario Provincial Police - North West Region Headquarters",
+      "address": "615 James",
+      "reason": "Law enforcement headquarters, not a business"
+    },
+    {
+      "name": "Passport Canada",
+      "address": "979 Alloy",
+      "reason": "Federal government passport office, not a business"
+    },
+    {
+      "name": "Sandy Beach",
+      "address": "312 Sandy Beach",
+      "reason": "Public beach, not a business"
+    },
+    {
+      "name": "Mount McKay Scenic Lookout",
+      "address": "Mount Mckay",
+      "reason": "Scenic lookout / public landmark, not a business"
+    },
+    {
+      "name": "Westminster United Church",
+      "address": "650 River",
+      "reason": "Place of worship, not a business"
     }
   ]
 }

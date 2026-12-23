@@ -312,6 +312,7 @@ var (
 	reParens          = regexp.MustCompile(`\([^)]*\)`)
 	reNonAlnum        = regexp.MustCompile(`[^a-z0-9\s]`)
 	reSpaces          = regexp.MustCompile(`\s+`)
+	reITPhrase        = regexp.MustCompile(`(?i)\b(?:i&it|it\s+(?:solutions|services|support|consulting|inc|corp|ltd|systems|management|technologies))\b`)
 	reUnitPrefix      = regexp.MustCompile(`(?i)^(?:unit|suite|ste|apt|#)\s*[a-z0-9-]+\s*[-,]\s*`)
 	reDashUnit        = regexp.MustCompile(`^\s*[a-z]?\d+[a-z]?\s*-\s*(\d+[a-z]?)\b`)
 	reDashRange       = regexp.MustCompile(`^\s*(\d+)[a-z]?\s*-\s*(\d+)[a-z]?\b`)
@@ -763,57 +764,304 @@ func mapGenericCategory(raw string, fallback string) string {
 	}
 
 	switch {
-	case hasWordPrefix("cannabis", "dispensar"):
-		return "Cannabis"
-	case hasWord("barber", "barbers", "barbershop", "salon", "salons", "spa", "spas", "hair", "nails", "nail", "tattoo", "tattoos", "piercing", "massage", "esthetics", "aesthetics", "makeup", "brow", "brows", "lash", "lashes", "waxing", "tanning") ||
+	case hasWordPrefix("cannabis", "dispensar") ||
+		hasWord("liquor", "alcohol", "lcbo") ||
+		strings.Contains(c, "liquor_store") || strings.Contains(c, "liquor store") ||
+		strings.Contains(c, "beer_store") || strings.Contains(c, "beer store") ||
+		strings.Contains(c, "alcohol_retailer") ||
+		strings.Contains(c, "wine rack") || strings.Contains(c, "wine kitz") ||
+		strings.Contains(c, "brewmaster") || strings.Contains(c, "brew shoppe") ||
+		strings.Contains(c, "colio estate"):
+		return "Liquor & Cannabis"
+	case !strings.Contains(c, "laser_hair") && !strings.Contains(c, "laser hair") && !strings.Contains(c, "hair_supply") &&
+		(hasWord("barber", "barbers", "barbershop", "barbershops", "hair", "hairstyling", "hairdresser", "hairdressers") ||
+			strings.Contains(c, "hair_salon") || strings.Contains(c, "hair salon") ||
+			strings.Contains(c, "hair studio") || strings.Contains(c, "hair design") || strings.Contains(c, "barber shop")):
+		return "Hair & Barbers"
+	case hasWord("tattoo", "tattoos", "piercing", "piercings") || strings.Contains(c, "tattoo"):
+		return "Tattoos & Piercing"
+	case hasWord("salon", "salons", "spa", "spas", "nails", "nail", "massage", "esthetics", "aesthetics", "makeup", "brow", "brows", "lash", "lashes", "waxing", "tanning", "eyebrow", "medispa", "medi-spa") ||
 		hasWordPrefix("beaut", "cosmet", "skincare", "esthetic") ||
-		strings.Contains(c, "skin_care") || strings.Contains(c, "skin care"):
-		return "Personal Care & Beauty"
-	case hasWord("bar", "bars", "pub", "pubs", "cafe", "cafes", "deli", "delis", "pizza", "pizzeria", "liquor", "alcohol", "bistro", "diner", "eatery", "tavern", "bakeshop", "donut", "donuts", "seafood", "grill", "kitchen", "steakhouse", "shawarma", "momo", "wing", "wings", "noodle", "noodles", "butcher", "butchers", "cook", "cooks", "chef", "chefs", "supermarket", "starbucks", "kfc", "popeyes", "domino", "osmow", "osmows") ||
+		strings.Contains(c, "skin_care") || strings.Contains(c, "skin care") || strings.Contains(c, "eyebrow_service") ||
+		strings.Contains(c, "laser_hair") || strings.Contains(c, "laser hair"):
+		return "Spas, Nails & Beauty"
+	case !strings.Contains(c, "grocery & dining") && !strings.Contains(c, "grocery and dining") &&
+		!strings.Contains(c, "restaurant") && !strings.Contains(c, "eateries") && !strings.Contains(c, "pub") &&
+		!strings.Contains(c, "locally made") &&
+		(hasWord("supermarket", "supermarkets", "butcher", "butchers", "greengrocer", "fishmonger", "delicatessen", "nofrills") ||
+			hasWordPrefix("grocer") ||
+			(!strings.Contains(c, "sod") && (hasWord("farm", "farms", "dairy", "honeyberries", "beehives") || strings.Contains(c, "livestock labourers") || strings.Contains(c, "wild rice") || strings.Contains(c, "sysco"))) ||
+			strings.Contains(c, "butcher_shop") || strings.Contains(c, "farmers_market") || strings.Contains(c, "farmers' market") ||
+			strings.Contains(c, "specialty_foods_store") || strings.Contains(c, "cheese_shop") || strings.Contains(c, "produce_store") ||
+			strings.Contains(c, "health_food_store") || strings.Contains(c, "food market") || strings.Contains(c, "no frills")):
+		return "Grocery & Markets"
+	case hasWord("cafe", "cafes", "café", "bakery", "bakeries", "bakeshop", "donut", "donuts", "doughnut", "doughnuts", "gelato", "espresso", "roaster", "roasters", "pastry", "pastries", "cupcake", "cupcakes", "chocolatier", "chocolate", "chocolates", "starbucks") ||
+		hasWordPrefix("coffee", "baker") ||
+		strings.Contains(c, "ice cream") || strings.Contains(c, "ice_cream") || strings.Contains(c, "frozen treats") ||
+		strings.Contains(c, "smoothie") || strings.Contains(c, "juice_bar") || strings.Contains(c, "juice bar") ||
+		strings.Contains(c, "bubble_tea") || strings.Contains(c, "bubble tea") ||
+		strings.Contains(c, "tea_room") || strings.Contains(c, "tea room") ||
+		strings.Contains(c, "tim horton") || strings.Contains(c, "robin's") || strings.Contains(c, "robins donut"):
+		return "Cafés & Bakeries"
+	case !strings.Contains(c, "gas bar") &&
+		(hasWord("bar", "bars", "pub", "pubs", "tavern", "taverns", "gastropub", "gastropubs", "brewery", "breweries", "brewhouse", "taproom", "distillery", "winery", "lounge", "lounges", "nightclub") ||
+			(hasWordPrefix("brew") && !strings.Contains(c, "sleeping giant brewing")) ||
+			strings.Contains(c, "wine_bar") || strings.Contains(c, "cocktail_bar") || strings.Contains(c, "sports_bar") ||
+			strings.Contains(c, "bar_and_grill")):
+		return "Bars & Pubs"
+	case hasWord("pizza", "pizzeria", "pizzerias", "burger", "burgers", "sandwich", "sandwiches", "shawarma", "wing", "wings", "kfc", "popeyes", "domino", "osmow", "osmows", "arby") ||
 		(hasWord("subway") && !strings.Contains(c, "subway operator")) ||
-		hasWordPrefix("restaurant", "food", "dining", "coffee", "baker", "brew", "grocer", "cater", "sushi", "taco", "burger", "sandwich", "mcdonald", "wendy") ||
-		strings.Contains(c, "ice cream") || strings.Contains(c, "dairy queen") || strings.Contains(c, "tim horton") ||
-		strings.Contains(c, "robin's") || strings.Contains(c, "robins donut") || strings.Contains(c, "little caesars") ||
-		strings.Contains(c, "burger king") || strings.Contains(c, "taco bell") || strings.Contains(c, "butcher_shop"):
-		return "Food & Drink"
-	case hasWord("hotel", "hotels", "motel", "motels", "inn", "inns", "resort", "resorts", "campground", "campgrounds", "hostel") ||
-		hasWordPrefix("lodg", "accommodat") || strings.Contains(c, "bed and breakfast"):
-		return "Accommodations"
-	case hasWord("vet", "vets", "clinic", "clinics", "hospital", "hospitals", "pharmacy", "pharmacies", "drugstore", "drugstores", "doctor", "doctors", "nurse", "nursing", "counselling", "counseling", "homecare") ||
-		hasWordPrefix("health", "medical", "dental", "dentist", "chiro", "physio", "optom", "veterinar", "therap", "hearing") ||
-		strings.Contains(c, "long-term care") || strings.Contains(c, "retirement home") || strings.Contains(c, "retirement_home") || strings.Contains(c, "home care"):
+		hasWordPrefix("taco", "mcdonald", "wendy") ||
+		strings.Contains(c, "fast_food") || strings.Contains(c, "fast food") || strings.Contains(c, "food_court") ||
+		strings.Contains(c, "little caesars") || strings.Contains(c, "burger king") || strings.Contains(c, "taco bell") ||
+		strings.Contains(c, "dairy queen") || strings.Contains(c, "pita pit") || strings.Contains(c, "mucho burrito") ||
+		strings.Contains(c, "quesada") || strings.Contains(c, "jimmy john") || strings.Contains(c, "a&w") ||
+		strings.Contains(c, "mary brown") || strings.Contains(c, "harvey's"):
+		return "Fast Food & Takeout"
+	case hasWord("deli", "delis", "bistro", "diner", "eatery", "seafood", "grill", "kitchen", "steakhouse", "momo", "noodle", "noodles", "cook", "cooks", "chef", "chefs", "sushi", "ramen", "pho", "curry", "tandoor", "cantina", "trattoria", "brunch", "thai", "waffles", "soup") ||
+		hasWordPrefix("restaurant", "food", "dining", "cater", "sushi", "barbecue", "bbq") ||
+		strings.Contains(c, "eat and drink") || strings.Contains(c, "grazing"):
+		return "Restaurants"
+	case !strings.Contains(c, "carpet") &&
+		(hasWord("vet", "vets", "veterinary", "veterinarian", "veterinarians", "kennel", "kennels", "petsmart", "barkery", "pooch", "canine") ||
+			hasWordPrefix("veterinar") ||
+			strings.Contains(c, "pet_store") || strings.Contains(c, "pet store") ||
+			strings.Contains(c, "pet_groom") || strings.Contains(c, "pet groom") ||
+			strings.Contains(c, "pet_board") || strings.Contains(c, "pet care") ||
+			strings.Contains(c, "pet food") || strings.Contains(c, "pet valu") || strings.Contains(c, "pet apparel") ||
+			strings.Contains(c, "animal_or_pet") || strings.Contains(c, "animal_shelter") ||
+			strings.Contains(c, "animal hospital") || strings.Contains(c, "dog_trainer") ||
+			strings.Contains(c, "dog grooming") || strings.Contains(c, "humane society")):
+		return "Pets & Animals"
+	case hasWord("hotel", "hotels", "motel", "motels", "inn", "inns", "resort", "resorts", "campground", "campgrounds", "hostel", "hostels", "cabin", "cabins", "cottage", "cottages", "suites") ||
+		hasWordPrefix("lodg", "accommodat") || strings.Contains(c, "bed and breakfast") || strings.Contains(c, "outpost camps"):
+		return "Hotels & Lodging"
+	case hasWord("taxi", "taxis", "cab", "cabs", "limo", "limousine", "shuttle", "shuttles", "avis", "hertz", "alamo", "mucrentals", "uride") ||
+		strings.Contains(c, "car_rental") || strings.Contains(c, "car rental") ||
+		strings.Contains(c, "rent-a-car") || strings.Contains(c, "rent a car") ||
+		strings.Contains(c, "taxi_service") || strings.Contains(c, "taxis and ride sharing") ||
+		strings.Contains(c, "limo_service") || strings.Contains(c, "group transportation") ||
+		strings.Contains(c, "bus drivers") || strings.Contains(c, "transit operators") ||
+		strings.Contains(c, "bus line") || strings.Contains(c, "bus charter") ||
+		strings.Contains(c, "kelly coach") || strings.Contains(c, "cabs"):
+		return "Taxis, Buses & Car Rentals"
+	case !strings.Contains(c, "museum") && !strings.Contains(c, "cargo") &&
+		(hasWord("airline", "airlines", "airport", "airports", "airways", "aviation", "helicopter", "helicopters", "heliport", "cruise", "cruises", "travel", "charter", "charters", "ferry") ||
+			strings.Contains(c, "air transportation") ||
+			strings.Contains(c, "tour_operator") || strings.Contains(c, "boat_tour") ||
+			strings.Contains(c, "travel_agent") || strings.Contains(c, "travel_service") || strings.Contains(c, "travel_company") ||
+			strings.Contains(c, "flight_school") ||
+			(strings.Contains(c, "guided tours") && !strings.Contains(c, "farm") && !strings.Contains(c, "fishing"))):
+		return "Airlines & Travel"
+	case hasWord("pharmacy", "pharmacies", "drugstore", "drugstores", "apothecary", "pharmasave", "rexall", "pharmaprix") ||
+		strings.Contains(c, "shoppers drug") || strings.Contains(c, "simply pharmacy"):
+		return "Pharmacy"
+	case hasWord("dentist", "dentists", "dentistry", "dental", "denture", "dentures", "orthodontist", "orthodontics", "endodontics", "periodontics") ||
+		hasWordPrefix("dental", "dentist", "orthodont"):
+		return "Dental"
+	case hasWord("clinic", "clinics", "hospital", "hospitals", "doctor", "doctors", "physician", "physicians", "radiology", "diagnostics", "ultrasound", "paediatrics", "pediatrics", "ophthalmologist", "obstetricians", "gynaecologists", "lifelabs") ||
+		strings.Contains(c, "walk-in") || strings.Contains(c, "walk in") || strings.Contains(c, "walk_in") ||
+		strings.Contains(c, "urgent_care") || strings.Contains(c, "urgent care") ||
+		strings.Contains(c, "family_practice") || strings.Contains(c, "family health") ||
+		strings.Contains(c, "doctors_office") || strings.Contains(c, "outpatient_care") ||
+		strings.Contains(c, "medical_clinic") || strings.Contains(c, "health centre") || strings.Contains(c, "health center") ||
+		strings.Contains(c, "nurse practitioner") || strings.Contains(c, "integrated community health") ||
+		strings.Contains(c, "licensed lab") || strings.Contains(c, "medical sonographer"):
+		return "Clinics & Medical"
+	case hasWord("osteopathy", "osteopath", "rmt", "podiatry", "podiatrist", "rehab", "rehabilitation") ||
+		hasWordPrefix("chiro", "physio") ||
+		strings.Contains(c, "physical_therapy") || strings.Contains(c, "physical therapy") || strings.Contains(c, "foot care"):
+		return "Chiro & Physio"
+	case hasWord("counselling", "counseling", "counsellor", "counselor", "psychotherapy", "psychotherapist", "psychology", "psychologist", "addiction", "addictions") ||
+		hasWordPrefix("therap", "psych") ||
+		strings.Contains(c, "mental health") || strings.Contains(c, "mental_health") || strings.Contains(c, "behavioral"):
+		return "Counselling & Mental Health"
+	case hasWord("optometry", "optometrist", "optometrists", "optical", "optician", "audiology", "audiologist", "eyewear") ||
+		hasWordPrefix("optom", "hearing"):
+		return "Optometrists & Hearing"
+	case hasWord("homecare", "nursing", "nurse", "seniors") ||
+		strings.Contains(c, "long-term care") || strings.Contains(c, "retirement home") || strings.Contains(c, "retirement_home") ||
+		strings.Contains(c, "home care") || strings.Contains(c, "home_health") || strings.Contains(c, "active living"):
+		return "Senior & Home Care"
+	case hasWord("wellness", "fertility", "nutrition", "naturopath", "naturopathic", "acupuncture") ||
+		hasWordPrefix("health", "medical", "naturopath") ||
+		strings.Contains(c, "air ambulance") || strings.Contains(c, "wellness_service") || strings.Contains(c, "nutrition_service"):
 		return "Health & Wellness"
-	case hasWord("hvac", "trade", "trades", "timber", "lumber", "concrete", "asphalt", "steel", "heating", "cooling", "painting", "painter", "drywall", "flooring", "siding", "fencing", "fence", "carpenter", "fireplace", "countertop", "insulation", "glazing", "demolition", "crane", "septic", "logging", "automation") ||
-		hasWordPrefix("construct", "contract", "plumb", "electri", "roof", "landscap", "mining", "industrial", "weld", "manufactur", "forestry", "drill", "excavat", "machin", "engineer", "carpentr", "masonry", "paving", "millwright", "renovat", "remodel", "fabricat") ||
-		strings.Contains(c, "oil and gas") || strings.Contains(c, "building_supply") || strings.Contains(c, "building supply") ||
-		strings.Contains(c, "window_supplier") || strings.Contains(c, "tree_service") || strings.Contains(c, "metal_fabricator") ||
-		strings.Contains(c, "countertop_installation") || strings.Contains(c, "fireplace_service"):
-		return "Trades & Construction"
-	case hasWord("car", "cars", "vehicle", "vehicles", "rv", "gas", "fuel", "tire", "tires", "towing", "tow", "mechanic", "mechanics", "collision", "automotive", "auto", "shell", "petro", "esso", "ultramar", "motorcycle", "powersports") ||
-		hasWordPrefix("automot", "autobody", "autoglass", "motor", "diesel", "muffler", "brake", "transmission", "radiator", "lube", "fueling") ||
-		strings.Contains(c, "oil_change") || strings.Contains(c, "oil change") || strings.Contains(c, "car wash") || strings.Contains(c, "car_wash") || strings.Contains(c, "recreation_vehicle"):
-		return "Automotive & Fuel"
-	case hasWord("bank", "banks", "banking", "tax", "taxes", "cpa", "wealth", "credit", "trust", "trusts", "realty", "realtor", "realtors", "apartment", "apartments") ||
-		hasWordPrefix("financ", "insur", "mortgage", "account", "investment", "investor", "investing", "bookkeep", "payday") ||
-		strings.Contains(c, "real estate") || strings.Contains(c, "real_estate") || strings.Contains(c, "property_management") ||
-		strings.Contains(c, "property management") || strings.Contains(c, "money_transfer") || strings.Contains(c, "check_cashing"):
-		return "Finance & Real Estate"
-	case hasWord("art", "arts", "gym", "gyms", "golf", "yoga", "dance", "music", "bowling", "cinema", "theatre", "theatres", "theater", "theaters", "gallery", "galleries", "museum", "museums", "craft", "crafts", "trampoline", "coach", "coaches") ||
-		hasWordPrefix("artist", "fitness", "entertain", "recreat", "sport", "athlet", "martial", "pilates", "studio"):
-		return "Arts, Fitness & Recreation"
-	case hasWord("shop", "shops", "store", "stores", "retail", "retailing", "boutique", "decor", "furniture", "florist", "book", "books", "gift", "gifts", "hardware", "apparel", "footwear", "fashion", "dollarama", "walmart", "costco", "winners", "marshalls", "convenience", "variety") ||
-		hasWordPrefix("cloth", "jewel", "sporting", "supply", "supplies", "outlet", "mart") ||
-		strings.Contains(c, "circle k") || strings.Contains(c, "circlek") || strings.Contains(c, "dollar tree") || strings.Contains(c, "giant tiger"):
-		return "Retail & Shopping"
-	case hasWord("law", "legal", "lawyer", "lawyers", "media", "software", "tech", "print", "printing", "security", "investigation", "investigations", "consulting", "consultant", "photography", "photographer", "photographers", "photo", "videography", "trucking", "freight", "hauling", "logistics", "courier") ||
-		hasWordPrefix("consult", "market", "architect", "design", "professional", "advis", "communicat", "advertis", "recruit", "staffing"):
+	case hasWord("timber", "lumber", "steel", "logging", "automation", "aggregates", "aggregate", "minerals", "mineral", "mines", "mine", "mfg", "propane", "compressors", "compressor", "sawmill", "quarry", "foundry", "recycling", "hydraulic", "hydraulics") ||
+		hasWordPrefix("mining", "industrial", "weld", "manufactur", "forestry", "drill", "machin", "millwright", "fabricat", "metallurg") ||
+		strings.Contains(c, "oil and gas") || strings.Contains(c, "metal_fabricator") || strings.Contains(c, "machine_shop") ||
+		strings.Contains(c, "forest products") || strings.Contains(c, "operations forestieres") ||
+		strings.Contains(c, "gold corp") || strings.Contains(c, "gold mine"):
+		return "Mining, Forestry & Industrial"
+	case hasWord("hvac", "heating", "cooling", "furnace", "septic", "burner", "fireplace", "fireplaces") ||
+		(hasWord("mechanical") && !strings.Contains(c, "automotive") && !strings.Contains(c, "truck and bus") && !strings.Contains(c, "mechanical engineer")) ||
+		hasWordPrefix("plumb") ||
+		strings.Contains(c, "fireplace_service"):
+		return "Plumbers & HVAC"
+	case hasWordPrefix("electri"):
+		return "Electricians"
+	case hasWord("roofing", "roofer", "roofers", "siding", "insulation", "glazing", "sprayfoam") ||
+		hasWordPrefix("roof") ||
+		strings.Contains(c, "window_supplier") || strings.Contains(c, "windows & doors") ||
+		strings.Contains(c, "garage door") || strings.Contains(c, "garage_door"):
+		return "Roofing & Windows"
+	case hasWord("fencing", "fence") ||
+		hasWordPrefix("landscap") ||
+		strings.Contains(c, "tree_service") || strings.Contains(c, "lawn care") || strings.Contains(c, "lawn_care"):
+		return "Landscaping & Yard"
+	case hasWord("painting", "painter", "painters", "drywall", "flooring", "carpenter", "carpenters", "countertop", "countertops", "locksmith", "locksmiths", "handyman") ||
+		hasWordPrefix("carpentr", "renovat", "remodel") ||
+		strings.Contains(c, "countertop_installation") || strings.Contains(c, "key_and_locksmith") ||
+		strings.Contains(c, "wood works") || strings.Contains(c, "wood design"):
+		return "Painting & Carpentry"
+	case hasWord("trade", "trades", "concrete", "asphalt", "demolition", "crane", "cranes", "builder", "builders", "modular", "scaffolding") ||
+		hasWordPrefix("construct", "contract", "excavat", "masonry", "paving") ||
+		strings.Contains(c, "building_supply") || strings.Contains(c, "building supply") ||
+		strings.Contains(c, "building_or_construction") || strings.Contains(c, "general_contractor") ||
+		strings.Contains(c, "general contractor") || strings.Contains(c, "foundation repair"):
+		return "Construction & Contracting"
+	case !strings.Contains(c, "b2b_oil_and_gas") && !strings.Contains(c, "coconut shell") && !strings.Contains(c, "petroleum equipment") &&
+		(hasWord("fuel", "gas", "petro", "esso", "ultramar", "husky", "canco", "cardlock", "shell", "centex") ||
+			hasWordPrefix("fueling") ||
+			strings.Contains(c, "gas_station") || strings.Contains(c, "gas station") || strings.Contains(c, "gas bar") ||
+			strings.Contains(c, "truck_stop") || strings.Contains(c, "ev_charging") ||
+			strings.Contains(c, "petro-canada") || strings.Contains(c, "petro canada") ||
+			strings.Contains(c, "flying j") || strings.Contains(c, "canadian tire gas") || strings.Contains(c, "pioneer energy")):
+		return "Gas Stations"
+	case !strings.Contains(c, "dollar tree") && !strings.Contains(c, "general, variety") &&
+		(hasWord("convenience", "variety") ||
+			strings.Contains(c, "convenience_store") || strings.Contains(c, "convenience store") ||
+			strings.Contains(c, "circle k") || strings.Contains(c, "circlek") ||
+			strings.Contains(c, "on the run")):
+		return "Convenience Stores"
+	case hasWord("dealership", "dealerships", "motors", "toyota", "honda", "ford", "chevrolet", "hyundai", "kia", "mazda", "nissan", "subaru", "dodge", "chrysler", "jeep", "gmc", "buick", "mitsubishi", "volkswagen", "powersports") ||
+		strings.Contains(c, "auto_dealer") || strings.Contains(c, "car_dealer") ||
+		strings.Contains(c, "motorcycle_dealer") || strings.Contains(c, "recreation_vehicle_dealer"):
+		return "Car Dealerships"
+	case hasWord("towing", "tow", "detailing", "autolifts") ||
+		strings.Contains(c, "auto_parts") || strings.Contains(c, "auto parts") ||
+		strings.Contains(c, "car wash") || strings.Contains(c, "car_wash") ||
+		strings.Contains(c, "truck_rental") || strings.Contains(c, "u-haul") || strings.Contains(c, "u haul"):
+		return "Auto Parts, Wash & Towing"
+	case hasWord("car", "cars", "vehicle", "vehicles", "rv", "tire", "tires", "mechanic", "mechanics", "collision", "automotive", "auto", "motorcycle") ||
+		hasWordPrefix("automot", "autobody", "autoglass", "motor", "diesel", "muffler", "brake", "transmission", "radiator", "lube") ||
+		strings.Contains(c, "truck_repair") || strings.Contains(c, "truck repair") || strings.Contains(c, "trailer_repair") || strings.Contains(c, "trailer repair") ||
+		strings.Contains(c, "oil_change") || strings.Contains(c, "oil change") || strings.Contains(c, "recreation_vehicle"):
+		return "Mechanics & Auto Repair"
+	case hasWord("realty", "realtor", "realtors", "apartment", "apartments") ||
+		hasWordPrefix("mortgage") ||
+		strings.Contains(c, "real estate") || strings.Contains(c, "real_estate") ||
+		strings.Contains(c, "property_management") || strings.Contains(c, "property management") ||
+		strings.Contains(c, "property development"):
+		return "Real Estate & Rentals"
+	case hasWord("tax", "taxes", "cpa") ||
+		hasWordPrefix("account", "bookkeep"):
+		return "Accounting & Tax"
+	case hasWord("bank", "banks", "banking", "credit", "atm") ||
+		hasWordPrefix("payday") ||
+		strings.Contains(c, "credit union") || strings.Contains(c, "credit_union") ||
+		strings.Contains(c, "money_transfer") || strings.Contains(c, "check_cashing") || strings.Contains(c, "bitcoin"):
+		return "Banks & Credit Unions"
+	case hasWord("wealth", "trust", "trusts", "holdings", "claimspro") ||
+		hasWordPrefix("financ", "insur", "investment", "investor", "investing") ||
+		strings.Contains(c, "retirement planning"):
+		return "Insurance & Financial"
+	case hasWord("gym", "gyms", "yoga", "dance", "pilates", "fitness", "gymnastics", "crossfit", "globogym") ||
+		hasWordPrefix("fitness", "martial", "pilates", "gymnast") ||
+		strings.Contains(c, "dance_studio") || strings.Contains(c, "yoga_studio") || strings.Contains(c, "pilates_studio") ||
+		strings.Contains(c, "personal_train") || strings.Contains(c, "personal train"):
+		return "Gyms & Fitness"
+	case !strings.Contains(c, "sporting_goods") && !strings.Contains(c, "sportswear") &&
+		(hasWord("golf", "sports", "sport", "hockey", "soccer", "curling", "tennis", "pickleball", "swimming", "pool", "pools", "arena", "arenas", "rink", "rinks", "stadium", "climbing", "skiing", "equestrian", "scuba", "kayak", "kayaks", "canoe", "canoes", "coach", "coaches", "volleyball", "baseball", "cricket", "kiteboarding", "snowmobile") ||
+			hasWordPrefix("sport", "athlet", "skating", "paddlesport") ||
+			strings.Contains(c, "outdoor adventures") || strings.Contains(c, "home teams") || strings.Contains(c, "yacht club") ||
+			strings.Contains(c, "driving_range") || strings.Contains(c, "driving range") || strings.Contains(c, "race_track")):
+		return "Sports & Recreation"
+	case hasWord("bowling", "cinema", "cinemas", "theatre", "theatres", "theater", "theaters", "gallery", "galleries", "museum", "museums", "arcade", "casino", "choir", "auditorium", "concert", "concerts", "dj", "comedy", "billiards", "paintball", "trampoline", "orchestra", "symphony", "guitar") ||
+		hasWordPrefix("entertain", "theatric", "perform", "amusement") ||
+		strings.Contains(c, "events ltd") ||
+		strings.Contains(c, "art_gallery") || strings.Contains(c, "art gallery") || strings.Contains(c, "art_tour") || strings.Contains(c, "art_school") ||
+		strings.Contains(c, "music_venue") || strings.Contains(c, "music venue") || strings.Contains(c, "live music") || strings.Contains(c, "music_school") || strings.Contains(c, "music_production") ||
+		strings.Contains(c, "bingo_hall") || strings.Contains(c, "bingo hall") ||
+		strings.Contains(c, "event_venue") || strings.Contains(c, "event venue") ||
+		strings.Contains(c, "sculpture_park") || strings.Contains(c, "play place") || strings.Contains(c, "water_park") || strings.Contains(c, "escape"):
+		return "Entertainment & Arts"
+	case hasWord("apparel", "footwear", "fashion", "fashions", "boutique", "boutiques", "shoes", "shoe", "bridal", "lingerie", "thrift", "consignment", "menswear", "womenswear", "tailor", "seamstress", "closet", "thriftys") ||
+		hasWordPrefix("cloth", "jewel") ||
+		strings.Contains(c, "urban kids") ||
+		strings.Contains(c, "second_hand") || strings.Contains(c, "second hand") ||
+		strings.Contains(c, "baby & kids") || strings.Contains(c, "jewelry & accessories"):
+		return "Clothing & Accessories"
+	case !strings.Contains(c, "carpet_cleaning") &&
+		(hasWord("hardware", "furniture", "decor", "décor", "carpet", "appliances", "appliance", "mattress", "mattresses", "blinds", "draperies", "curtains", "upholstery", "nursery", "greenhouse", "greenhouses", "garden", "gardening", "lighting", "sod", "millwoks", "millworks") ||
+			strings.Contains(c, "sleep country") ||
+			strings.Contains(c, "home_improvement") || strings.Contains(c, "home improvement") ||
+			strings.Contains(c, "home_goods") || strings.Contains(c, "home goods") ||
+			strings.Contains(c, "home_decor") || strings.Contains(c, "home decor") ||
+			strings.Contains(c, "garden_centre") || strings.Contains(c, "garden center") ||
+			strings.Contains(c, "linen_store") || strings.Contains(c, "kitchen_and_bath") ||
+			strings.Contains(c, "home depot") || strings.Contains(c, "canadian tire") || strings.Contains(c, "rona")):
+		return "Home & Garden"
+	case hasWord("florist", "florists", "flowers", "flower", "gift", "gifts", "craft", "crafts", "hobby", "hobbies", "pottery", "ceramics", "knitting", "knit", "crochet", "sewing", "quilting", "yarn", "bookstore", "bookstores", "books", "book", "collectibles", "antiques", "antique", "candles", "candle", "soap", "soaps", "bead", "beads", "quilt", "handmade", "embroidery", "clay", "greetings", "mercantile", "balloon", "balloons") ||
+		strings.Contains(c, "flowers_and_gifts") || strings.Contains(c, "arts_crafts") ||
+		strings.Contains(c, "card_and_stationery") || strings.Contains(c, "gift_shop") ||
+		strings.Contains(c, "craft_store") || strings.Contains(c, "hobby_shop") || strings.Contains(c, "simply knot"):
+		return "Gifts, Crafts & Florists"
+	case hasWord("shop", "shops", "store", "stores", "retail", "retailing", "dollarama", "walmart", "costco", "winners", "marshalls", "electronics", "mall", "pawn", "bicycles", "bicycle", "bike", "bikes", "games", "cards", "plaza", "plazas", "shopping", "wholesale") ||
+		hasWordPrefix("sporting", "supply", "supplies", "outlet", "mart") ||
+		strings.Contains(c, "malls and plazas") ||
+		strings.Contains(c, "dollar tree") || strings.Contains(c, "giant tiger") ||
+		strings.Contains(c, "department_store") || strings.Contains(c, "warehouse_club") || strings.Contains(c, "outdoor_store") || strings.Contains(c, "shopping_mall"):
+		return "General Retail"
+	case hasWord("law", "legal", "lawyer", "lawyers", "attorney", "attorneys", "barrister", "barristers", "solicitor", "solicitors", "notary", "notaries", "paralegal", "paralegals", "litigation") ||
+		strings.Contains(c, "law_firm") || strings.Contains(c, "law firm") || strings.Contains(c, "law office") || strings.Contains(c, "legal aid"):
+		return "Legal"
+	case hasWord("trucking", "freight", "hauling", "logistics", "courier", "couriers", "cargo", "shipping", "postage", "moving", "movers", "fedex", "purolator", "intelcom", "dhl", "transport", "transports", "freightlines", "freightways", "haulage", "parcel", "deliveries", "delivery", "logistic") ||
+		strings.Contains(c, "van lines") || strings.Contains(c, "amj campbell") || strings.Contains(c, "port of thunder bay") || strings.Contains(c, "transport truck") ||
+		strings.Contains(c, "post_office") || strings.Contains(c, "post office") || strings.Contains(c, "canada post") ||
+		strings.Contains(c, "freight_and_cargo") || strings.Contains(c, "delivery_service"):
+		return "Shipping & Logistics"
+	case hasWord("software", "tech", "technology", "technologies", "computer", "computers", "digital", "cyber", "cybersecurity", "telecom", "telecommunications", "broadcasting", "radio", "television", "newspaper", "magazine", "publishing", "publisher", "print", "printing", "printer", "printers", "sign", "signs", "signage", "graphics", "photography", "photographer", "photographers", "photo", "videography", "videographer", "media", "marketing", "advertising", "seo", "branding", "film", "films", "video", "cloud", "productions", "av", "sound", "pictures", "records") ||
+		hasWordPrefix("advertis", "broadcast", "telecomm", "photog", "videog") ||
+		strings.Contains(c, "data intelligence") ||
+		reITPhrase.MatchString(c) ||
+		strings.Contains(c, "information_technology") || strings.Contains(c, "it_service") || strings.Contains(c, "computer_repair") ||
+		strings.Contains(c, "software_development") || strings.Contains(c, "web_design") || strings.Contains(c, "web design") ||
+		strings.Contains(c, "sign_making") || strings.Contains(c, "printing_service") || strings.Contains(c, "radio_station") ||
+		strings.Contains(c, "marketing_agency") || strings.Contains(c, "marketing_advertising") || strings.Contains(c, "communication_technology") ||
+		strings.Contains(c, "graphic_design"):
+		return "Tech & Media"
+	case hasWord("architecture", "architect", "architects", "surveyor", "surveyors", "surveying", "geophysics", "geology", "geological", "environmental", "drafting", "geosolutions", "exploration") ||
+		hasWordPrefix("architect", "engineer"):
+		return "Engineering & Architecture"
+	case hasWord("security", "investigation", "investigations", "consulting", "consultant", "consultants", "laboratory", "laboratories", "staffing", "recruiting", "recruitment", "employment", "immigration", "ndt", "appraisal", "hr") ||
+		hasWordPrefix("consult", "professional", "advis", "recruit", "staffing", "communicat") ||
+		strings.Contains(c, "project services") || strings.Contains(c, "management group") || strings.Contains(c, "commercial services") || strings.Contains(c, "administrative assistants") ||
+		strings.Contains(c, "interior_design") || strings.Contains(c, "interior design") || strings.Contains(c, "employment_agency") ||
+		strings.Contains(c, "corporate_or_business_office") || strings.Contains(c, "b2b_service"):
 		return "Professional Services"
-	case hasWord("nonprofit", "charity", "charities", "foundation", "association", "society", "daycare", "childcare", "laundromat", "laundry", "storage", "warehousing", "funeral", "taxi", "cab", "cabs", "limo", "shuttle", "kennel", "travel") ||
-		strings.Contains(c, "non_profit") || strings.Contains(c, "non-profit") || strings.Contains(c, "child_care") ||
-		strings.Contains(c, "day_care") || strings.Contains(c, "government_education") || strings.Contains(c, "personal_services") ||
-		strings.Contains(c, "home_service") || strings.Contains(c, "dry clean") || strings.Contains(c, "dry_clean") ||
-		strings.Contains(c, "driving school") || strings.Contains(c, "driving_school") || strings.Contains(c, "pet grooming") ||
-		strings.Contains(c, "bus drivers") || strings.Contains(c, "transit operators"):
+	case hasWord("daycare", "childcare", "preschool", "montessori", "tutoring", "tutor", "college", "university", "academy", "school", "schools", "earlyon", "academics", "classroom", "literacy") ||
+		strings.Contains(c, "driving") || strings.Contains(c, "education and training") ||
+		strings.Contains(c, "child_care") || strings.Contains(c, "child care") ||
+		strings.Contains(c, "day_care") || strings.Contains(c, "day care") ||
+		strings.Contains(c, "driving school") || strings.Contains(c, "driving_school") || strings.Contains(c, "driver training") ||
+		strings.Contains(c, "government_education") || strings.Contains(c, "first_aid") || strings.Contains(c, "first aid") ||
+		strings.Contains(c, "language_school") || strings.Contains(c, "specialty_school") ||
+		strings.Contains(c, "learning center") || strings.Contains(c, "learning centre"):
+		return "Childcare & Education"
+	case hasWord("nonprofit", "charity", "charities", "association", "society", "societies", "coalition", "federation", "legion", "rotary", "ymca", "ywca", "library", "libraries", "church", "churches", "abbey") ||
+		(hasWord("foundation") && !strings.Contains(c, "foundation repair")) ||
+		strings.Contains(c, "boys & girls") || strings.Contains(c, "community engagement") || strings.Contains(c, "cultural centre") ||
+		strings.Contains(c, "non_profit") || strings.Contains(c, "non-profit") ||
+		strings.Contains(c, "family services") || strings.Contains(c, "community services") ||
+		strings.Contains(c, "community living") || strings.Contains(c, "united way") || strings.Contains(c, "salvation army"):
+		return "Community & Non-Profits"
+	case hasWord("laundromat", "laundromats", "laundry", "storage", "warehousing", "funeral", "cremation", "janitorial", "cleaners", "cleaning", "maid", "clean", "maids", "tidy", "maintenance") ||
+		strings.Contains(c, "dry clean") || strings.Contains(c, "dry_clean") ||
+		strings.Contains(c, "carpet_cleaning") || strings.Contains(c, "self_storage") || strings.Contains(c, "storage_facility") ||
+		strings.Contains(c, "home_service") || strings.Contains(c, "pest_control") || strings.Contains(c, "pest control"):
+		return "Home, Cleaning & Storage"
+	case strings.Contains(c, "personal_services"):
 		return "Other Services"
 	default:
 		return fallback
@@ -845,8 +1093,17 @@ func mapOvertureCategory(h0, cat string) (string, bool) {
 		return "", false
 	}
 	if h0 == "education" {
-		if strings.Contains(c, "music") || strings.Contains(c, "dance") || strings.Contains(c, "art") || strings.Contains(c, "martial") || strings.Contains(c, "swim") {
-			return "Arts, Fitness & Recreation", true
+		if strings.Contains(c, "dance") || strings.Contains(c, "martial") || strings.Contains(c, "yoga") || strings.Contains(c, "pilates") || strings.Contains(c, "fitness") {
+			return "Gyms & Fitness", true
+		}
+		if strings.Contains(c, "swim") || strings.Contains(c, "sport") || strings.Contains(c, "golf") {
+			return "Sports & Recreation", true
+		}
+		if strings.Contains(c, "music") || strings.Contains(c, "art") || strings.Contains(c, "theat") {
+			return "Entertainment & Arts", true
+		}
+		if strings.Contains(c, "flight") {
+			return "Airlines & Travel", true
 		}
 		keepEdu := []string{"driving", "tutoring", "flight", "cooking", "first_aid", "specialty", "language", "preschool", "childcare", "day_care"}
 		ok := false
@@ -859,40 +1116,124 @@ func mapOvertureCategory(h0, cat string) (string, bool) {
 		if !ok {
 			return "", false
 		}
-		return "Other Services", true
+		return "Childcare & Education", true
 	}
 	if strings.Contains(c, "cannabis") || strings.Contains(c, "dispensary") {
-		return "Cannabis", true
+		return "Liquor & Cannabis", true
 	}
 	// Specific Overture subcategory overrides before broad h0 buckets
 	switch {
-	case strings.Contains(c, "pharmacy") || strings.Contains(c, "drugstore") || strings.Contains(c, "hearing_aid") || strings.Contains(c, "retirement_home"):
+	case strings.Contains(c, "pharmacy") || strings.Contains(c, "drugstore"):
+		return "Pharmacy", true
+	case !strings.Contains(c, "carpet") &&
+		(strings.Contains(c, "veterinar") || strings.Contains(c, "pet_store") || strings.Contains(c, "pet_groom") || strings.Contains(c, "pet_board") || strings.Contains(c, "animal_or_pet") || strings.Contains(c, "animal_shelter") || strings.Contains(c, "dog_trainer") || strings.Contains(c, "kennel")):
+		return "Pets & Animals", true
+	case strings.Contains(c, "dental") || strings.Contains(c, "dentist") || strings.Contains(c, "orthodont"):
+		return "Dental", true
+	case strings.Contains(c, "walk_in") || strings.Contains(c, "urgent_care") || strings.Contains(c, "family_practice") || strings.Contains(c, "doctors_office") || strings.Contains(c, "outpatient_care") || strings.Contains(c, "medical_clinic") || c == "hospital" || c == "clinic":
+		return "Clinics & Medical", true
+	case strings.Contains(c, "hearing_aid") || strings.Contains(c, "optometry") || strings.Contains(c, "audiology"):
+		return "Optometrists & Hearing", true
+	case strings.Contains(c, "retirement_home") || strings.Contains(c, "home_health"):
+		return "Senior & Home Care", true
+	case strings.Contains(c, "chiropractic") || strings.Contains(c, "physical_therapy") || strings.Contains(c, "podiatry") || strings.Contains(c, "rehabilitation"):
+		return "Chiro & Physio", true
+	case strings.Contains(c, "counseling") || strings.Contains(c, "psychotherapy") || strings.Contains(c, "psychology") || strings.Contains(c, "mental_health"):
+		return "Counselling & Mental Health", true
+	case strings.Contains(c, "wellness_service") || strings.Contains(c, "nutrition_service"):
 		return "Health & Wellness", true
-	case strings.Contains(c, "auto_dealer") || strings.Contains(c, "auto_parts") || strings.Contains(c, "fueling_station") || strings.Contains(c, "gas_station") || strings.Contains(c, "towing") || strings.Contains(c, "motorcycle_dealer") || strings.Contains(c, "oil_change") || strings.Contains(c, "recreation_vehicle"):
-		return "Automotive & Fuel", true
-	case strings.Contains(c, "grocery_store") || strings.Contains(c, "supermarket") || strings.Contains(c, "liquor_store") || strings.Contains(c, "beer_store") || strings.Contains(c, "butcher_shop"):
-		return "Food & Drink", true
-	case strings.Contains(c, "building_supply") || strings.Contains(c, "contractor") || strings.Contains(c, "metal_fabricator") || strings.Contains(c, "window_supplier") || strings.Contains(c, "fireplace") || strings.Contains(c, "carpenter") || strings.Contains(c, "tree_service") || strings.Contains(c, "countertop") || c == "painting":
-		return "Trades & Construction", true
-	case strings.Contains(c, "real_estate") || strings.Contains(c, "property_management") || strings.Contains(c, "check_cashing") || strings.Contains(c, "payday") || strings.Contains(c, "money_transfer") || c == "trusts" || c == "apartment":
-		return "Finance & Real Estate", true
-	case strings.Contains(c, "skin_care") || strings.Contains(c, "makeup"):
-		return "Personal Care & Beauty", true
-	case strings.Contains(c, "non_profit") || strings.Contains(c, "storage_facility") || strings.Contains(c, "funeral") || strings.Contains(c, "child_care") || strings.Contains(c, "day_care") || strings.Contains(c, "laundromat") || strings.Contains(c, "government_education") || strings.Contains(c, "warehousing") || c == "home_service" || c == "personal_services":
+	case strings.Contains(c, "fueling_station") || strings.Contains(c, "gas_station") || strings.Contains(c, "truck_stop") || strings.Contains(c, "ev_charging"):
+		return "Gas Stations", true
+	case strings.Contains(c, "convenience_store"):
+		return "Convenience Stores", true
+	case strings.Contains(c, "auto_dealer") || strings.Contains(c, "car_dealer") || strings.Contains(c, "motorcycle_dealer") || strings.Contains(c, "recreation_vehicle_dealer"):
+		return "Car Dealerships", true
+	case strings.Contains(c, "auto_parts") || strings.Contains(c, "towing") || strings.Contains(c, "car_wash") || strings.Contains(c, "auto_detailing") || strings.Contains(c, "truck_rental"):
+		return "Auto Parts, Wash & Towing", true
+	case strings.Contains(c, "oil_change") || strings.Contains(c, "recreation_vehicle") || strings.Contains(c, "truck_repair") || strings.Contains(c, "trailer_repair") || strings.Contains(c, "automotive_repair") || strings.Contains(c, "car_repair") || strings.Contains(c, "tire_dealer") || strings.Contains(c, "brake_service") || strings.Contains(c, "transmission_repair"):
+		return "Mechanics & Auto Repair", true
+	case strings.Contains(c, "grocery_store") || strings.Contains(c, "supermarket") || strings.Contains(c, "butcher_shop") ||
+		strings.Contains(c, "specialty_foods_store") || strings.Contains(c, "farmers_market") || strings.Contains(c, "cheese_shop") ||
+		strings.Contains(c, "produce_store") || strings.Contains(c, "fishmonger") || strings.Contains(c, "delicatessen") ||
+		strings.Contains(c, "health_food_store") || strings.Contains(c, "bulk_food"):
+		return "Grocery & Markets", true
+	case strings.Contains(c, "liquor_store") || strings.Contains(c, "beer_store"):
+		return "Liquor & Cannabis", true
+	case strings.Contains(c, "engineering") || strings.Contains(c, "architect") || strings.Contains(c, "surveyor"):
+		return "Engineering & Architecture", true
+	case strings.Contains(c, "metal_fabricator") || strings.Contains(c, "machine_shop") || strings.Contains(c, "industrial_equipment") || strings.Contains(c, "manufacturer") || strings.Contains(c, "welding") || strings.Contains(c, "mining") || strings.Contains(c, "forestry") || strings.Contains(c, "lumber") || strings.Contains(c, "b2b_oil_and_gas"):
+		return "Mining, Forestry & Industrial", true
+	case strings.Contains(c, "hvac") || strings.Contains(c, "plumbing") || strings.Contains(c, "fireplace"):
+		return "Plumbers & HVAC", true
+	case strings.Contains(c, "electrician"):
+		return "Electricians", true
+	case strings.Contains(c, "roofing") || strings.Contains(c, "window_supplier") || strings.Contains(c, "siding") || strings.Contains(c, "insulation") || strings.Contains(c, "garage_door"):
+		return "Roofing & Windows", true
+	case strings.Contains(c, "landscaping") || strings.Contains(c, "tree_service") || strings.Contains(c, "fencing"):
+		return "Landscaping & Yard", true
+	case strings.Contains(c, "carpenter") || strings.Contains(c, "countertop") || c == "painting" || strings.Contains(c, "drywall") || strings.Contains(c, "key_and_locksmith") || strings.Contains(c, "locksmith"):
+		return "Painting & Carpentry", true
+	case strings.Contains(c, "building_supply") || strings.Contains(c, "contractor") || strings.Contains(c, "construction") || strings.Contains(c, "concrete") || strings.Contains(c, "paving") || strings.Contains(c, "excavat") || strings.Contains(c, "demolition") || strings.Contains(c, "crane") || strings.Contains(c, "masonry"):
+		return "Construction & Contracting", true
+	case strings.Contains(c, "real_estate") || strings.Contains(c, "property_management") || c == "apartment" || strings.Contains(c, "mortgage"):
+		return "Real Estate & Rentals", true
+	case strings.Contains(c, "accountant") || strings.Contains(c, "tax_service") || strings.Contains(c, "bookkeeping"):
+		return "Accounting & Tax", true
+	case strings.Contains(c, "bank") || strings.Contains(c, "credit_union") || strings.Contains(c, "check_cashing") || strings.Contains(c, "payday") || strings.Contains(c, "money_transfer"):
+		return "Banks & Credit Unions", true
+	case strings.Contains(c, "insurance") || strings.Contains(c, "financial") || strings.Contains(c, "investment") || c == "trusts":
+		return "Insurance & Financial", true
+	case strings.Contains(c, "hair_salon") || c == "barber" || strings.Contains(c, "barber_shop"):
+		return "Hair & Barbers", true
+	case strings.Contains(c, "tattoo") || strings.Contains(c, "piercing"):
+		return "Tattoos & Piercing", true
+	case strings.Contains(c, "skin_care") || strings.Contains(c, "makeup") || strings.Contains(c, "eyebrow") || strings.Contains(c, "nail_salon") || strings.Contains(c, "beauty_salon") || strings.Contains(c, "medical_spa") || strings.Contains(c, "day_spa") || c == "spa" || strings.Contains(c, "massage") || strings.Contains(c, "tanning") || strings.Contains(c, "laser_hair"):
+		return "Spas, Nails & Beauty", true
+	case strings.Contains(c, "attorney") || strings.Contains(c, "law_firm") || strings.Contains(c, "lawyer") || strings.Contains(c, "notary") || strings.Contains(c, "legal"):
+		return "Legal", true
+	case strings.Contains(c, "post_office") || strings.Contains(c, "freight") || strings.Contains(c, "cargo") || strings.Contains(c, "courier") || strings.Contains(c, "shipping"):
+		return "Shipping & Logistics", true
+	case strings.Contains(c, "car_rental") || strings.Contains(c, "taxi") || strings.Contains(c, "limo") || strings.Contains(c, "bus_line") || strings.Contains(c, "bus_charter") || strings.Contains(c, "shuttle"):
+		return "Taxis, Buses & Car Rentals", true
+	case strings.Contains(c, "travel_agent") || strings.Contains(c, "travel_service") || strings.Contains(c, "travel_company") || strings.Contains(c, "tour_operator") || strings.Contains(c, "boat_tour") || c == "airline" || strings.Contains(c, "airport") || strings.Contains(c, "heliport"):
+		return "Airlines & Travel", true
+	case strings.Contains(c, "information_technology") || strings.Contains(c, "software") || strings.Contains(c, "computer_repair") || strings.Contains(c, "printing") || strings.Contains(c, "sign_making") || strings.Contains(c, "radio_station") || strings.Contains(c, "television") || strings.Contains(c, "photography") || strings.Contains(c, "advertising") || strings.Contains(c, "marketing") || strings.Contains(c, "telecommunications") || strings.Contains(c, "graphic_design") || strings.Contains(c, "web_design") || strings.Contains(c, "publisher"):
+		return "Tech & Media", true
+	case strings.Contains(c, "child_care") || strings.Contains(c, "day_care") || strings.Contains(c, "government_education"):
+		return "Childcare & Education", true
+	case strings.Contains(c, "non_profit"):
+		return "Community & Non-Profits", true
+	case strings.Contains(c, "storage_facility") || strings.Contains(c, "warehousing") || strings.Contains(c, "funeral") || strings.Contains(c, "laundromat") || strings.Contains(c, "dry_clean") || strings.Contains(c, "carpet_cleaning") || c == "home_service":
+		return "Home, Cleaning & Storage", true
+	case c == "personal_services":
 		return "Other Services", true
 	}
 	switch h0 {
 	case "food_and_drink":
-		return "Food & Drink", true
+		return mapGenericCategory(c, "Restaurants"), true
 	case "shopping":
-		return "Retail & Shopping", true
+		if strings.Contains(c, "sporting_goods") {
+			return "General Retail", true
+		}
+		if strings.Contains(c, "sportswear") {
+			return "Clothing & Accessories", true
+		}
+		return mapGenericCategory(c, "General Retail"), true
 	case "health_care":
-		return "Health & Wellness", true
+		if strings.Contains(c, "laboratory") {
+			return "Clinics & Medical", true
+		}
+		return mapGenericCategory(c, "Health & Wellness"), true
 	case "lodging":
-		return "Accommodations", true
-	case "arts_and_entertainment", "sports_and_recreation":
-		return "Arts, Fitness & Recreation", true
+		return "Hotels & Lodging", true
+	case "arts_and_entertainment":
+		return mapGenericCategory(c, "Entertainment & Arts"), true
+	case "sports_and_recreation":
+		return mapGenericCategory(c, "Sports & Recreation"), true
 	case "travel_and_transportation":
+		if c == "travel_and_transportation" {
+			return "Other Services", true
+		}
 		return mapGenericCategory(c, "Other Services"), true
 	case "lifestyle_services":
 		return mapGenericCategory(c, "Other Services"), true
@@ -904,23 +1245,47 @@ func mapOvertureCategory(h0, cat string) (string, bool) {
 
 func mapOSMCategory(tags map[string]string) (top string, sub string, ok bool) {
 	if v := tags["shop"]; v != "" {
-		return mapGenericCategory(v, "Retail & Shopping"), v, true
+		return mapGenericCategory(v, "General Retail"), v, true
 	}
 	if v := tags["amenity"]; v != "" {
 		switch v {
-		case "restaurant", "cafe", "fast_food", "bar", "pub", "ice_cream", "bakery", "biergarten", "food_court", "nightclub":
-			return "Food & Drink", v, true
+		case "cafe", "ice_cream", "bakery":
+			return "Cafés & Bakeries", v, true
+		case "bar", "pub", "biergarten", "nightclub":
+			return "Bars & Pubs", v, true
+		case "fast_food", "food_court":
+			return "Fast Food & Takeout", v, true
+		case "restaurant":
+			return "Restaurants", v, true
 		case "bank":
-			return "Finance & Real Estate", v, true
-		case "clinic", "dentist", "doctors", "pharmacy", "veterinary", "hospital":
-			return "Health & Wellness", v, true
-		case "car_wash", "car_rental", "fuel":
-			return "Automotive & Fuel", v, true
+			return "Banks & Credit Unions", v, true
+		case "pharmacy":
+			return "Pharmacy", v, true
+		case "veterinary":
+			return "Pets & Animals", v, true
+		case "dentist":
+			return "Dental", v, true
+		case "clinic", "doctors", "hospital":
+			return "Clinics & Medical", v, true
+		case "fuel":
+			return "Gas Stations", v, true
+		case "car_wash":
+			return "Auto Parts, Wash & Towing", v, true
+		case "car_rental", "bus_station", "taxi":
+			return "Taxis, Buses & Car Rentals", v, true
+		case "ferry_terminal":
+			return "Airlines & Travel", v, true
 		case "cinema", "theatre", "casino", "studio", "events_venue":
-			return "Arts, Fitness & Recreation", v, true
+			return "Entertainment & Arts", v, true
 		case "marketplace":
-			return "Retail & Shopping", v, true
-		case "childcare", "driving_school", "music_school", "funeral_hall", "coworking_space":
+			return "Grocery & Markets", v, true
+		case "childcare", "driving_school":
+			return "Childcare & Education", v, true
+		case "music_school":
+			return "Entertainment & Arts", v, true
+		case "funeral_hall":
+			return "Home, Cleaning & Storage", v, true
+		case "coworking_space":
 			return "Other Services", v, true
 		default:
 			return "", "", false
@@ -932,23 +1297,29 @@ func mapOSMCategory(tags map[string]string) (top string, sub string, ok bool) {
 	if v := tags["tourism"]; v != "" {
 		switch v {
 		case "hotel", "motel", "guest_house", "hostel", "chalet", "camp_site":
-			return "Accommodations", v, true
+			return "Hotels & Lodging", v, true
 		case "gallery", "attraction":
-			return "Arts, Fitness & Recreation", v, true
+			return "Entertainment & Arts", v, true
 		default:
 			return "", "", false
 		}
 	}
 	if v := tags["leisure"]; v != "" {
 		switch v {
-		case "fitness_centre", "bowling_alley", "golf_course", "marina", "miniature_golf", "escape_game", "amusement_arcade", "dance", "sauna", "sports_centre":
-			return "Arts, Fitness & Recreation", v, true
+		case "fitness_centre", "dance":
+			return "Gyms & Fitness", v, true
+		case "golf_course", "marina", "sports_centre":
+			return "Sports & Recreation", v, true
+		case "sauna":
+			return "Spas, Nails & Beauty", v, true
+		case "bowling_alley", "miniature_golf", "escape_game", "amusement_arcade":
+			return "Entertainment & Arts", v, true
 		default:
 			return "", "", false
 		}
 	}
 	if v := tags["craft"]; v != "" {
-		return "Trades & Construction", v, true
+		return mapGenericCategory(v, "Painting & Carpentry"), v, true
 	}
 	if v := tags["office"]; v != "" {
 		if v == "government" || v == "ngo" || v == "association" || v == "political_party" || v == "religion" || v == "educational_institution" {
@@ -1043,9 +1414,39 @@ func loadOverture(path string, areas []NamedArea, geo *Geocoder) ([]RawRecord, m
 			stats["excluded_non_business"]++
 			continue
 		}
-		if (r.Category == "" || r.Category == "professional_services" || r.Category == "professional_service" || h0 == "services_and_business") && (top == "Professional Services" || top == "Other Services") {
+		if (r.Category == "" || r.Category == "professional_services" || r.Category == "professional_service" || (h0 == "services_and_business" && !strings.Contains(strings.ToLower(r.Category), "engineering"))) && (top == "Professional Services" || top == "Other Services") {
 			if fromName := mapGenericCategory(name, ""); fromName != "" {
 				top = fromName
+			}
+		}
+		if r.Category == "restaurant" && top == "Restaurants" {
+			if fn := mapGenericCategory(name, ""); fn == "Cafés & Bakeries" || fn == "Bars & Pubs" || fn == "Fast Food & Takeout" {
+				top = fn
+			}
+		}
+		if top == "Bars & Pubs" {
+			if fn := mapGenericCategory(name, ""); fn == "Liquor & Cannabis" {
+				top = fn
+			}
+		}
+		if top == "Convenience Stores" {
+			if fn := mapGenericCategory(name, ""); fn == "Gas Stations" {
+				top = fn
+			}
+		}
+		if r.Category == "shopping" && top == "General Retail" {
+			if fn := mapGenericCategory(name, ""); fn == "Clothing & Accessories" || fn == "Home & Garden" || fn == "Gifts, Crafts & Florists" || fn == "Pets & Animals" {
+				top = fn
+			}
+		}
+		if r.Category == "travel_service" && top == "Airlines & Travel" {
+			if fn := mapGenericCategory(name, ""); fn == "Taxis, Buses & Car Rentals" {
+				top = fn
+			}
+		}
+		if h0 == "health_care" && (top == "Health & Wellness" || top == "Clinics & Medical") {
+			if fn := mapGenericCategory(name, ""); fn == "Dental" || (top == "Health & Wellness" && fn == "Clinics & Medical") {
+				top = fn
 			}
 		}
 		out = append(out, RawRecord{
@@ -1186,7 +1587,7 @@ func loadAGCOCannabis(path string, areas []NamedArea) ([]RawRecord, map[string]i
 			SourceURL:   "https://experience.arcgis.com/experience/86b8b6c8725a4a6484ce60fbd0447ca6",
 			Name:        cleanDisplayName(a.PremisesName),
 			RawCategory: "cannabis_retail",
-			TopCategory: "Cannabis",
+			TopCategory: "Liquor & Cannabis",
 			Address:     strings.TrimSpace(a.StreetAddress),
 			Locality:    strings.TrimSpace(a.City),
 			Postcode:    strings.TrimSpace(a.PostalCode),
@@ -1242,7 +1643,7 @@ func loadOntarioAlcohol(path string, areas []NamedArea) ([]RawRecord, map[string
 			SourceURL:   "https://www.ontario.ca/page/alcohol-sales-in-retail-stores",
 			Name:        cleanDisplayName(r.Location),
 			RawCategory: "alcohol_retailer",
-			TopCategory: "Food & Drink",
+			TopCategory: mapGenericCategory(cleanDisplayName(r.Location), "Liquor & Cannabis"),
 			Address:     strings.TrimSpace(r.Address),
 			Locality:    strings.TrimSpace(r.City),
 			Postcode:    strings.TrimSpace(r.PostalCode),
@@ -1281,12 +1682,16 @@ func loadOntarioMOHSERLO(path string, areas []NamedArea) ([]RawRecord, map[strin
 		if findWard(areas, r.Lon, r.Lat) == "" {
 			continue
 		}
+		topCat := "Health & Wellness"
+		if strings.Contains(strings.ToLower(r.ServiceType), "pharmacy") {
+			topCat = "Pharmacy"
+		}
 		out = append(out, RawRecord{
 			Source:      "ontario_health",
 			SourceURL:   "https://geohub.lio.gov.on.ca/datasets/ontario::ministry-of-health-service-provider-locations",
 			Name:        cleanDisplayName(r.Name),
 			RawCategory: r.ServiceType,
-			TopCategory: "Health & Wellness",
+			TopCategory: topCat,
 			Address:     strings.TrimSpace(r.Addr1),
 			Locality:    strings.TrimSpace(r.Community),
 			Postcode:    strings.TrimSpace(r.PostalCode),
@@ -1344,7 +1749,7 @@ func loadOntarioChildcare(path string) ([]RawRecord, map[string]int, error) {
 			SourceURL:   "https://data.ontario.ca/dataset/licensed-child-care-facilities-in-ontario",
 			Name:        cleanDisplayName(r.SiteName),
 			RawCategory: "childcare",
-			TopCategory: "Other Services",
+			TopCategory: "Childcare & Education",
 			Address:     addr,
 			Locality:    r.City,
 			Postcode:    strings.TrimSpace(r.PostalCode),
@@ -1393,7 +1798,7 @@ func loadJustTheMenuRich(path string) ([]RawRecord, map[string]int, error) {
 			SourceURL:      r.URL,
 			Name:           name,
 			RawCategory:    "restaurant",
-			TopCategory:    "Food & Drink",
+			TopCategory:    mapGenericCategory(name, "Restaurants"),
 			Address:        strings.TrimSpace(r.Address),
 			Phone:          cleanPhone(r.Phone),
 			Website:        cleanURL(r.Website),
@@ -1632,13 +2037,18 @@ func loadThunderBayLocal(path string) ([]RawRecord, map[string]int, error) {
 		if name == "" {
 			continue
 		}
+		web := cleanURL(r.Website)
+		if name == strings.ToUpper(name) && (web == "" || name == "SPORTING GOODS") {
+			stats["excluded_section_header"]++
+			continue
+		}
 		out = append(out, RawRecord{
 			Source:      "thunderbaylocal",
 			SourceURL:   r.PageURL,
 			Name:        name,
 			RawCategory: r.Subcategory,
-			TopCategory: mapCategoryWithName(name, r.Category+" "+r.Subcategory, "Retail & Shopping"),
-			Website:     cleanURL(r.Website),
+			TopCategory: mapCategoryWithName(name, r.Category+" "+r.Subcategory, "General Retail"),
+			Website:     web,
 		})
 	}
 	stats["kept"] = len(out)
@@ -2185,7 +2595,7 @@ func loadFedCorps(path string) ([]RawRecord, map[string]int, error) {
 			SourceID:    strings.TrimSpace(r.CorpNum),
 			SourceURL:   srcURL,
 			Name:        name,
-			TopCategory: mapGenericCategory(name, "Professional Services"),
+			TopCategory: mapGenericCategory(name, "Other Services"),
 			Address:     strings.TrimSpace(r.Street),
 			Locality:    strings.TrimSpace(r.City),
 			Postcode:    strings.TrimSpace(r.Postcode),
@@ -2221,7 +2631,7 @@ func loadIntercity(path string) ([]RawRecord, map[string]int, error) {
 			continue
 		}
 		rawCat := strings.Join(r.Categories, ", ")
-		topCat := mapGenericCategory(rawCat+" "+name, "Retail & Shopping")
+		topCat := mapGenericCategory(rawCat+" "+name, "General Retail")
 		out = append(out, RawRecord{
 			Source:        "intercity",
 			SourceURL:     r.URL,
@@ -2473,9 +2883,9 @@ func mergeBusiness(dst, src *Business) {
 	}
 	dst.bbbAccredited = dst.bbbAccredited || src.bbbAccredited
 	if hasSource(src.Sources, "agco_cannabis") {
-		dst.Category = "Cannabis"
+		dst.Category = "Liquor & Cannabis"
 	} else if hasSource(src.Sources, "justthemenu") && dst.Category == "Other Services" {
-		dst.Category = "Food & Drink"
+		dst.Category = mapGenericCategory(dst.Name, "Restaurants")
 	}
 }
 
@@ -2535,7 +2945,7 @@ func main() {
 	sourceStats["visitthunderbay"] = st
 	all = append(all, vtb...)
 
-	cedc, st, err := loadGeoDir("data/businesses/raw/local_cedc_mining.json", "cedc_mining", "Trades & Construction", areas)
+	cedc, st, err := loadGeoDir("data/businesses/raw/local_cedc_mining.json", "cedc_mining", "Mining, Forestry & Industrial", areas)
 	if err != nil {
 		panic(err)
 	}
@@ -2956,9 +3366,16 @@ func main() {
 				match.bbbAccredited = true
 			}
 			if r.Source == "agco_cannabis" {
-				match.Category = "Cannabis"
+				match.Category = "Liquor & Cannabis"
 			} else if r.Source == "justthemenu" && match.Category == "Other Services" {
-				match.Category = "Food & Drink"
+				match.Category = mapGenericCategory(match.Name, "Restaurants")
+			} else if r.Source == "curated" {
+				if r.TopCategory != "" {
+					match.Category = r.TopCategory
+				}
+				if r.RawCategory != "" {
+					match.Subcategory = r.RawCategory
+				}
 			}
 			continue
 		}
@@ -3143,7 +3560,13 @@ func main() {
 		fmt.Printf("Applied %d field overrides from overrides.json\n", reclassified)
 	}
 
+	reNumberedCorp := regexp.MustCompile(`(?i)^\d{5,}\s+(ontario|canada|alberta|manitoba|saskatchewan|quebec|british columbia|nova scotia|new brunswick)\b`)
 	sort.Slice(merged, func(i, j int) bool {
+		ni := reNumberedCorp.MatchString(merged[i].Name)
+		nj := reNumberedCorp.MatchString(merged[j].Name)
+		if ni != nj {
+			return !ni
+		}
 		if merged[i].Name != merged[j].Name {
 			return strings.ToLower(merged[i].Name) < strings.ToLower(merged[j].Name)
 		}
