@@ -16,6 +16,7 @@ type Vehicle struct {
 
 // VehiclePayload is the SSE/JSON response for vehicle positions.
 type VehiclePayload struct {
+	Status     string           `json:"status,omitempty"`
 	Timestamp  int64            `json:"timestamp"`
 	Vehicles   []Vehicle        `json:"vehicles"`
 	StopServed map[string]int64 `json:"stop_served,omitempty"`

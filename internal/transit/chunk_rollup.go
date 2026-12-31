@@ -25,7 +25,10 @@ func (r *ChunkRollup) Start(ctx context.Context) { go r.run(ctx) }
 func (r *ChunkRollup) run(ctx context.Context) {
 	// On an existing installation the GTFS refresher may decide nothing has
 	// changed; still archive the installed bundle after the history migration.
-	if _, err := ImportMetricSchedule(ctx, r.db, gtfsBaseDir, "installed GTFS", time.Now()); err != nil {
+	gtfsDirMu.Lock()
+	_, err := ImportMetricSchedule(ctx, r.db, gtfsBaseDir, "installed GTFS", time.Now())
+	gtfsDirMu.Unlock()
+	if err != nil {
 		rollupLog.Error("archive timetable", "err", err)
 	}
 	r.rebuildToday(ctx)

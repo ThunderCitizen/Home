@@ -236,15 +236,23 @@
 // ==========================================================================
 
 .capital-project-toolbar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "count controls";
   gap: 0.35rem var(--space-3);
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: start;
   margin: 0 0 var(--space-2);
+
+  @include respond-to('md') {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "count"
+      "controls";
+  }
 }
 
 .capital-project-count {
+  grid-area: count;
   color: var(--thunder-600);
   font-size: var(--text-xs);
   font-weight: var(--weight-semi);
@@ -252,10 +260,12 @@
 }
 
 .capital-project-controls {
+  grid-area: controls;
   display: grid;
   gap: 0.25rem;
   justify-items: end;
   width: min(100%, 74rem);
+  justify-self: end;
 }
 
 .capital-filter-group {
@@ -300,7 +310,7 @@ button.capital-filter-btn {
     border-color: color-mix(in srgb, var(--badge-border, var(--accent)) 36%, var(--thunder-100));
     background: color-mix(in srgb, var(--badge-border, var(--accent)) 7%, var(--thunder-50));
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--badge-border, var(--accent)) 12%, transparent);
-    color: var(--heading);
+    color: var(--accent);
   }
 
   &:focus-visible {
@@ -343,7 +353,7 @@ button.capital-filter-btn {
   width: 100%;
   height: 0.25rem;
   overflow: hidden;
-  background: color-mix(in srgb, var(--thunder-300) 38%, transparent);
+  background: color-mix(in srgb, var(--thunder-200) 38%, transparent);
 }
 
 .capital-section-sharebar-segment {
@@ -768,7 +778,7 @@ button.capital-filter-btn {
   align-items: center;
   max-width: 100%;
   overflow: hidden;
-  color: var(--heading);
+  color: var(--accent);
   font-size: var(--text-2xs);
   font-weight: var(--weight-semi);
   line-height: 1.2;
@@ -779,7 +789,7 @@ button.capital-filter-btn {
   white-space: nowrap;
 
   &:hover {
-    color: var(--accent);
+    color: var(--accent-hover);
   }
 }
 
@@ -1617,4 +1627,13 @@ button.capital-filter-btn {
   font-weight: var(--weight-semi);
   color: var(--thunder-600);
   font-size: 0.75rem;
+}
+
+.sankey-node.drillable rect { cursor: zoom-in; }
+.sankey-node.back-node rect { cursor: zoom-out; }
+.sankey-node.drillable rect:hover,
+.sankey-node.back-node rect:hover {
+  filter: brightness(1.1);
+  stroke: var(--heading);
+  stroke-width: 1.5;
 }

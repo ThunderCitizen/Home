@@ -58,7 +58,6 @@ func DeriveTier2(ctx context.Context, db *pgxpool.Pool) error {
 		{"route_pattern", deriveRoutePatterns},
 		{"service_calendar", deriveServiceCalendar},
 		{"trip_catalog", deriveTripCatalog},
-		{"route_baseline", deriveRouteBaseline},
 		{"scheduled_stop", deriveScheduledStop},
 	}
 
@@ -209,13 +208,14 @@ func deriveRoutePatterns(ctx context.Context, tx pgx.Tx) error {
 		return fmt.Errorf("stage canonical_patterns: %w", err)
 	}
 
-	// Insert the patterns themselves.
+	// Insert the patterns themselves. Skip slug collisions on normalized headsign.
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO transit.route_pattern (
 			pattern_id, route_id, headsign, direction_id, stop_count, timepoint_count
 		)
 		SELECT pattern_id, route_id, headsign, direction_id, stop_count, timepoint_count
 		FROM _canonical_patterns
+		ON CONFLICT (pattern_id) DO NOTHING
 	`); err != nil {
 		return fmt.Errorf("insert route_pattern: %w", err)
 	}
@@ -378,85 +378,6 @@ func deriveTripCatalog(ctx context.Context, tx pgx.Tx) error {
 			AND rp.headsign = COALESCE(t.headsign, '')
 			AND rp.direction_id = COALESCE(t.direction_id, 0)
 		LEFT JOIN _service_kinds sk ON sk.service_id = t.service_id
-	`)
-	return err
-}
-
-// deriveRouteBaseline computes the per (route, service_kind, band) schedule
-// baseline from gtfs.stop_times. This is what cancel rate uses as its
-// "scheduled trip count" denominator and what EWT uses as its scheduled
-// headway baseline. Refreshed at GTFS load — between loads, the baseline is
-// frozen, so metrics never depend on the volatile staging tables at runtime.
-func deriveRouteBaseline(ctx context.Context, tx pgx.Tx) error {
-	_, err := tx.Exec(ctx, `
-		WITH band_defs(band, start_t, end_t) AS (
-			VALUES
-				('morning'::text, '06:00:00'::text, '12:00:00'::text),
-				('midday',         '12:00:00',      '18:00:00'),
-				('evening',        '18:00:00',      '24:00:00')
-		),
-		-- Trip count per (route, service_kind, band): trips with first-stop
-		-- departure in band, grouped by service_kind via trip_catalog.
-		trip_counts AS (
-			SELECT
-				tc.route_id,
-				tc.service_kind,
-				tc.band,
-				COUNT(*) AS trip_count_total,
-				COUNT(DISTINCT tc.service_id) AS service_id_n
-			FROM transit.trip_catalog tc
-			GROUP BY tc.route_id, tc.service_kind, tc.band
-		),
-		-- Scheduled headway at timepoint stops: LAG over departure_time within
-		-- (route, stop, service_id, band).
-		sched_headways AS (
-			SELECT
-				t.route_id,
-				skd.service_kind,
-				b.band,
-				EXTRACT(EPOCH FROM (
-					st.departure_time::interval - LAG(st.departure_time::interval) OVER (
-						PARTITION BY t.route_id, st.stop_id, t.service_id, b.band
-						ORDER BY st.departure_time::interval
-					)
-				)) AS headway_sec
-			FROM gtfs.stop_times st
-			JOIN gtfs.trips t ON t.trip_id = st.trip_id
-			LEFT JOIN (
-				SELECT DISTINCT service_id, service_kind FROM transit.service_calendar
-			) skd ON skd.service_id = t.service_id
-			CROSS JOIN band_defs b
-			WHERE st.timepoint = TRUE
-			  AND st.departure_time >= b.start_t
-			  AND st.departure_time <  b.end_t
-		),
-		mean_headways AS (
-			SELECT
-				route_id,
-				COALESCE(service_kind, 'weekday') AS service_kind,
-				band,
-				AVG(headway_sec) AS mean_headway_sec
-			FROM sched_headways
-			WHERE headway_sec > 60 AND headway_sec < 7200
-			GROUP BY route_id, COALESCE(service_kind, 'weekday'), band
-		)
-		INSERT INTO transit.route_baseline (
-			route_id, service_kind, band, scheduled_trip_count, scheduled_headway_sec, sample_n
-		)
-		SELECT
-			tc.route_id,
-			tc.service_kind,
-			tc.band,
-			-- Per-day average: total trip count / number of distinct service_ids
-			GREATEST(1, ROUND(tc.trip_count_total::numeric / NULLIF(tc.service_id_n, 0))::int) AS scheduled_trip_count,
-			COALESCE(ROUND(mh.mean_headway_sec)::int, 0) AS scheduled_headway_sec,
-			tc.service_id_n AS sample_n
-		FROM trip_counts tc
-		LEFT JOIN mean_headways mh
-			ON mh.route_id = tc.route_id
-			AND mh.service_kind = tc.service_kind
-			AND mh.band = tc.band
-		WHERE EXISTS (SELECT 1 FROM transit.route r WHERE r.route_id = tc.route_id)
 	`)
 	return err
 }

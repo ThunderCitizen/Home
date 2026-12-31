@@ -433,17 +433,7 @@ func (t *vehicleTracker) upsertVehicles(ctx context.Context, positions []Vehicle
 			p.VehicleID, feedTS,
 		)
 	}
-	if batch.Len() == 0 {
-		return nil
-	}
-	br := t.db.SendBatch(ctx, batch)
-	defer br.Close()
-	for range batch.Len() {
-		if _, err := br.Exec(); err != nil {
-			return fmt.Errorf("batch upsert vehicles: %w", err)
-		}
-	}
-	return nil
+	return execBatch(ctx, t.db, batch, "batch upsert vehicles")
 }
 
 func (t *vehicleTracker) insertAssignments(ctx context.Context, positions []VehiclePosition, feedTS time.Time) error {
@@ -461,20 +451,10 @@ func (t *vehicleTracker) insertAssignments(ctx context.Context, positions []Vehi
 			`INSERT INTO transit.vehicle_assignment (date, vehicle_id, trip_id, route_id, started_at)
 			 VALUES ($5, $1, $2, $3, $4)
 			 ON CONFLICT (date, vehicle_id, trip_id) DO NOTHING`,
-			p.VehicleID, *p.TripID, routeID, feedTS, ServiceDate(),
+			p.VehicleID, *p.TripID, routeID, feedTS, serviceDateAt(feedTS),
 		)
 	}
-	if batch.Len() == 0 {
-		return nil
-	}
-	br := t.db.SendBatch(ctx, batch)
-	defer br.Close()
-	for range batch.Len() {
-		if _, err := br.Exec(); err != nil {
-			return fmt.Errorf("batch insert assignments: %w", err)
-		}
-	}
-	return nil
+	return execBatch(ctx, t.db, batch, "batch insert assignments")
 }
 
 // insertStopVisitEntries INSERTs new visits detected on entry. observed_at
@@ -494,14 +474,7 @@ func (t *vehicleTracker) insertStopVisitEntries(ctx context.Context, entries []s
 			e.vehicleID, e.enteredAt, e.distanceM, serviceDateAt(e.enteredAt),
 		)
 	}
-	br := t.db.SendBatch(ctx, batch)
-	defer br.Close()
-	for range batch.Len() {
-		if _, err := br.Exec(); err != nil {
-			return fmt.Errorf("batch insert stop visit entries: %w", err)
-		}
-	}
-	return nil
+	return execBatch(ctx, t.db, batch, "batch insert stop visit entries")
 }
 
 // updateStopVisitExits UPDATEs finalized visits with exited_at, inside_polls,
@@ -514,19 +487,12 @@ func (t *vehicleTracker) updateStopVisitExits(ctx context.Context, exits []stopV
 		batch.Queue(
 			`UPDATE transit.stop_visit
 			 SET exited_at = $1, inside_polls = $2, distance_m = $3
-			 WHERE trip_id = $4 AND stop_id = $5 AND observed_at = $6 AND exited_at IS NULL`,
+			 WHERE service_date = $7 AND trip_id = $4 AND stop_id = $5 AND observed_at = $6 AND exited_at IS NULL`,
 			x.exitedAt, x.insidePolls, x.minDistance,
-			x.tripID, x.stopID, x.enteredAt,
+			x.tripID, x.stopID, x.enteredAt, serviceDateAt(x.enteredAt),
 		)
 	}
-	br := t.db.SendBatch(ctx, batch)
-	defer br.Close()
-	for range batch.Len() {
-		if _, err := br.Exec(); err != nil {
-			return fmt.Errorf("batch update stop visit exits: %w", err)
-		}
-	}
-	return nil
+	return execBatch(ctx, t.db, batch, "batch update stop visit exits")
 }
 
 // haversineMeters computes the great-circle distance between two points in meters.

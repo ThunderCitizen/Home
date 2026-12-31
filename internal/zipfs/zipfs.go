@@ -11,11 +11,17 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"time"
 
 	"thundercitizen/internal/logger"
 )
 
-var log = logger.New("zipfs")
+const maxZipBytes = 64 << 20 // 64 MiB
+
+var (
+	log        = logger.New("zipfs")
+	httpClient = &http.Client{Timeout: 60 * time.Second}
+)
 
 // Fetch downloads the zip at url and returns an fs.FS backed by the
 // in-memory zip contents. The returned FS is read-only and valid for
@@ -26,7 +32,7 @@ func Fetch(ctx context.Context, url string) (fs.FS, error) {
 		return nil, fmt.Errorf("zipfs: building request: %w", err)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("zipfs: download failed: %w", err)
 	}
@@ -36,9 +42,12 @@ func Fetch(ctx context.Context, url string) (fs.FS, error) {
 		return nil, fmt.Errorf("zipfs: HTTP %d from %s", resp.StatusCode, url)
 	}
 
-	data, err := io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxZipBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("zipfs: reading response: %w", err)
+	}
+	if len(data) > maxZipBytes {
+		return nil, fmt.Errorf("zipfs: archive exceeds %d bytes", maxZipBytes)
 	}
 
 	log.Info("downloaded zip", "url", url, "bytes", len(data))

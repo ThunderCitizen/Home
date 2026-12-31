@@ -1,4 +1,3 @@
-/* global L, ThunderMapTiles */
 (function () {
   "use strict";
 
@@ -204,7 +203,7 @@
   var map = L.map(mapEl, { preferCanvas: true, maxZoom: 19 }).setView([48.406, -89.26], 12);
   mapEl._leafletMap = map;
 
-  var tiles = window.ThunderMapTiles ? window.ThunderMapTiles().addTo(map) : null;
+  if (window.ThunderMapTiles) window.ThunderMapTiles().addTo(map);
   var markerLayer = L.layerGroup().addTo(map);
   var userLatLng = null;
   var locationMarker = null;
@@ -215,26 +214,25 @@
   var CLUSTER_PX = 6; // screen-pixel threshold (only truly overlapping dot centers)
   var CLUSTER_MAX_METERS = 3.5; // physical cap so separate neighbouring storefronts never merge
 
-  function cssVar(name, fallback) {
-    var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    return v || fallback;
-  }
-
   function pinColors() {
+    var tc = window.ThemeColors();
+    var deep = getComputedStyle(document.documentElement).getPropertyValue("--term-bg-deep").trim();
     return {
-      base: cssVar("--accent", "#4ade80"),
-      stroke: cssVar("--term-bg-deep", "#0d1a0d"),
+      base: tc.accent,
+      stroke: deep || tc.termBg,
       jtm: "#f59e0b",
       rcip: "#2dd4bf",
-      lmia: "#a5b4fc"
+      lmia: "#a5b4fc",
+      closed: tc.statusError || "#dc2626"
     };
   }
 
-  function esc(s) {
-    return String(s || "").replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
+  function safeHref(u) {
+    var s = String(u || "").trim();
+    return /^(https?:\/\/|\/)/i.test(s) ? s : "";
   }
+
+  var esc = window.escapeHtml;
 
   var SMALL_SOURCES = {
     waterfront_bia: 1, fwbia: 1, westfort_bia: 1, bayalgoma_bia: 1,
@@ -248,7 +246,7 @@
 
   function jtmBadge(b, stopProp) {
     if (!hasJTM(b)) return "";
-    var url = b.justthemenu_url || (b.source_urls && b.source_urls.justthemenu) || "";
+    var url = safeHref(b.justthemenu_url || (b.source_urls && b.source_urls.justthemenu) || "");
     var inner = '<svg class="biz-pill-ico" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="16" y2="7"/><line x1="9" y1="11" x2="14" y2="11"/></svg>Just the Menu';
     if (url) {
       var attr = stopProp ? ' data-stop-card="1"' : "";
@@ -271,13 +269,13 @@
 
   function rcipBadge(b, stopProp) {
     if (!b.rcip_status) return "";
-    var url = (b.source_urls && b.source_urls.rcip) || "";
+    var url = safeHref((b.source_urls && b.source_urls.rcip) || "");
     var labels = {
-      hiring: { text: "RCIP · Hiring", tip: "Designated RCIP employer in a 2026 Thunder Bay priority sector" },
+      hiring: { text: "RCIP", tip: "Designated RCIP employer in a 2026 Thunder Bay priority sector" },
       not_hiring: { text: "RCIP · Not Hiring", tip: "Designated RCIP employer currently marked not hiring by CEDC" },
       excluded_2026: { text: "RCIP · Sector Excluded", tip: "Designated RCIP employer whose sector is excluded from 2026 priority sectors" }
     };
-    var info = labels[b.rcip_status] || { text: "RCIP · " + b.rcip_status, tip: "Thunder Bay RCIP designated employer" };
+    var info = labels[b.rcip_status] || { text: "RCIP", tip: "Thunder Bay RCIP designated employer" };
     if (url) {
       var attr = stopProp ? ' data-stop-card="1"' : "";
       return '<a class="biz-pill biz-badge-rcip" href="' + esc(url) + '" target="_blank" rel="noopener" title="' + esc(info.tip) + '"' + attr + ">" + esc(info.text) + "</a>";
@@ -285,9 +283,20 @@
     return '<span class="biz-pill biz-badge-rcip" title="' + esc(info.tip) + '">' + esc(info.text) + "</span>";
   }
 
+  function closedBadge(b, stopProp) {
+    if (!b.closed) return "";
+    const baseText = b.closed_note || "Closed";
+    const url = safeHref(b.closed_url || "");
+    if (url) {
+      const attr = stopProp ? ' data-stop-card="1"' : "";
+      return '<a class="biz-pill biz-badge-closed" href="' + esc(url) + '" target="_blank" rel="noopener" title="Business closed — read news article"' + attr + ">" + esc(baseText + " · News") + "</a>";
+    }
+    return '<span class="biz-pill biz-badge-closed" title="Business permanently closed">' + esc(baseText) + "</span>";
+  }
+
   function lmiaBadge(b, stopProp) {
     if (!b.lmia) return "";
-    var url = (b.source_urls && b.source_urls.lmia) || "";
+    var url = safeHref((b.source_urls && b.source_urls.lmia) || "");
     var label = "LMIA: " + b.lmia.approved_positions + " pos";
     var qs = (b.lmia.quarters || []).join(", ");
     var tip = "View ESDC Positive LMIA records" + (qs ? " (" + qs + ")" : "");
@@ -301,7 +310,7 @@
 
   function sourceBadge(b, s, stopProp) {
     var label = SOURCE_LABELS[s] || s;
-    var url = (b.source_urls && b.source_urls[s]) || "";
+    var url = safeHref((b.source_urls && b.source_urls[s]) || "");
     if (url) {
       var attr = stopProp ? ' data-stop-card="1"' : "";
       return '<a class="biz-pill biz-badge-source" href="' + esc(url) + '" target="_blank" rel="noopener"' + attr + ">" + esc(label) + "</a>";
@@ -385,6 +394,7 @@
       var meta = b.category ? (CATEGORY_META[b.category] || { icon: "", label: b.category }) : null;
       var catText = meta ? ((meta.icon ? meta.icon + " " : "") + meta.label) : "";
       var tags = "";
+      if (b.closed) tags += '<span class="biz-pill biz-badge-closed biz-cluster-tag">Closed</span>';
       if (hasJTM(b)) tags += '<span class="biz-pill biz-badge-jtm biz-cluster-tag">JTM</span>';
       if (b.rcip_status) tags += '<span class="biz-pill biz-badge-rcip biz-cluster-tag">RCIP</span>';
       if (b.lmia) tags += '<span class="biz-pill biz-badge-lmia biz-cluster-tag">LMIA</span>';
@@ -431,14 +441,16 @@
       rows.push('<dt>Hours</dt><dd class="biz-popup-hours">' + esc(formatPopupHours(b.hours)) + "</dd>");
     }
 
-    var badges = jtmBadge(b, false) +
+    var badges = closedBadge(b, false) +
+      jtmBadge(b, false) +
       rcipBadge(b, false) +
       lmiaBadge(b, false) +
       visibleSources(b).map(function (s) { return sourceBadge(b, s, false); }).join("");
 
     var links = [];
-    if (b.website) {
-      links.push('<a href="' + esc(b.website) + '" target="_blank" rel="noopener">Website</a>');
+    var safeSite = safeHref(b.website);
+    if (safeSite) {
+      links.push('<a href="' + esc(safeSite) + '" target="_blank" rel="noopener">Website</a>');
     }
     if (b.lat != null) {
       links.push('<a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(b.name + " Thunder Bay") + '" target="_blank" rel="noopener">Google Maps</a>');
@@ -604,7 +616,7 @@
   }
 
   function cardHTML(b) {
-    var cls = "biz-card" + (selectedId === b.id ? " is-selected" : "");
+    var cls = "biz-card" + (selectedId === b.id ? " is-selected" : "") + (b.closed ? " is-closed" : "");
     var occs = cleanOccupations(b.lmia);
     var metaParts = [];
     var cDist = distTag(b);
@@ -634,13 +646,14 @@
       "</div>" +
       '<div class="biz-card-meta">' + metaLine + "</div>" +
       '<div class="biz-card-badges">' +
+        closedBadge(b, true) +
         jtmBadge(b, true) +
         (b.ward ? '<span class="biz-pill biz-badge-ward">' + esc(b.ward) + "</span>" : "") +
         (b.neighbourhood ? '<span class="biz-pill biz-badge-nbhd">' + esc(b.neighbourhood) + "</span>" : "") +
         rcipBadge(b, true) +
         lmiaBadge(b, true) +
         visibleSources(b).map(function (s) { return sourceBadge(b, s, true); }).join("") +
-        (b.website ? '<a class="biz-pill biz-badge-web" href="' + esc(b.website) + '" target="_blank" rel="noopener" data-stop-card="1">web</a>' : "") +
+        (safeHref(b.website) ? '<a class="biz-pill biz-badge-web" href="' + esc(safeHref(b.website)) + '" target="_blank" rel="noopener" data-stop-card="1">web</a>' : "") +
       "</div>" +
     "</div>";
   }
@@ -1016,7 +1029,8 @@
         if (c.items.length === 1) {
           var b = c.items[0];
           var fill;
-          if (state.program === "lmia" && b.lmia) fill = colors.lmia;
+          if (b.closed) fill = colors.closed;
+          else if (state.program === "lmia" && b.lmia) fill = colors.lmia;
           else if (state.program === "rcip" && b.rcip_status) fill = colors.rcip;
           else if (state.justthemenu && hasJTM(b)) fill = colors.jtm;
           else fill = b.lmia ? colors.lmia : (b.rcip_status ? colors.rcip : colors.base);
@@ -1243,7 +1257,7 @@
       if (q) {
         var grpTerms = GROUP_LABELS[CATEGORY_GROUP[b.category] || "community"] || "";
         var jtmTerms = hasJTM(b) ? " justthemenu just the menu menu" : "";
-        var hay = (b.name + " " + (b.address || "") + " " + (b.category || "") + " " + grpTerms + jtmTerms + " " + (b.subcategory || "") + " " + (b.phone || "") + " " + (b.neighbourhood || "")).toLowerCase();
+        var hay = (b.name + " " + (b.address || "") + " " + (b.category || "") + " " + grpTerms + jtmTerms + (b.closed ? " closed " + (b.closed_note || "") : "") + " " + (b.subcategory || "") + " " + (b.phone || "") + " " + (b.neighbourhood || "")).toLowerCase();
         var textMatch = hay.indexOf(q) !== -1;
         var phoneMatch = isPhoneQuery && b.phone && b.phone.replace(/\D/g, "").indexOf(qDigits) !== -1;
         if (!textMatch && !phoneMatch) continue;
@@ -1354,7 +1368,7 @@
       locationCircle.setLatLng(userLatLng);
       locationCircle.setRadius(accuracy);
     } else {
-      var locColor = cssVar("--status-info", "#1d4ed8");
+      var locColor = window.ThemeColors().statusInfo;
       locationCircle = L.circle(userLatLng, {
         radius: accuracy,
         color: locColor,
@@ -1624,15 +1638,14 @@
     if (state.bounds) applyFilters(true);
   });
 
-  // React to Citizen's live theme switcher (Solarized Light <-> Phosphor Dark)
-  new MutationObserver(function () {
-    if (tiles) tiles.swap();
+  // React to Citizen's live theme switcher (ThunderMapTiles handles tile swap)
+  window.addEventListener("theme-changed", function () {
     if (locationCircle) {
-      var lc = cssVar("--status-info", "#1d4ed8");
+      var lc = window.ThemeColors().statusInfo;
       locationCircle.setStyle({ color: lc, fillColor: lc });
     }
     if (allData.length) drawMarkers();
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  });
 
   readInitialURL();
 

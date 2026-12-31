@@ -25,20 +25,24 @@ templ TransitTerminals(vm transit.TerminalsViewModel) {
 		<script src={ assets.URL("/static/transit/route-meta.js") }></script>
 
 		<section class="terminal-board-page" aria-label="Terminal departures boards">
-			@components.TerminalMapHeader(vm.Terminals, 0)
+			if len(vm.Terminals) > 0 {
+				@components.TerminalMapHeader(vm.Terminals, 0)
 
-			<main class="terminal-board" id="terminal-board" data-stop-id={ vm.Terminals[0].StopID } data-stop-name={ vm.Terminals[0].StopName } data-poll-ms="15000">
-				<header class="terminal-board-head">
-					<h1 class="terminal-board-name" id="board-stop-name">{ vm.Terminals[0].StopName }</h1>
-					<span class="terminal-board-clock-fs" id="board-clock-fs" aria-hidden="true"></span>
-					<span id="board-updated" class="terminal-board-updated"></span>
-				</header>
-				<section class="terminal-board-body-area" aria-label="Next departures">
-					<div id="board-rows" class="terminal-card-grid" aria-live="polite">
-						<div class="terminal-board-empty" id="board-empty">Waiting for first feed…</div>
-					</div>
+				<section class="terminal-board" id="terminal-board" data-stop-id={ vm.Terminals[0].StopID } data-stop-name={ vm.Terminals[0].StopName } data-poll-ms="15000">
+					<header class="terminal-board-head">
+						<h2 class="terminal-board-name" id="board-stop-name">{ vm.Terminals[0].StopName }</h2>
+						<span class="terminal-board-clock-fs" id="board-clock-fs" aria-hidden="true"></span>
+						<span id="board-updated" class="terminal-board-updated"></span>
+					</header>
+					<section class="terminal-board-body-area" aria-label="Next departures">
+						<div id="board-rows" class="terminal-card-grid" aria-live="polite">
+							<div class="terminal-board-empty" id="board-empty">Waiting for first feed…</div>
+						</div>
+					</section>
 				</section>
-			</main>
+			} else {
+				<div class="terminal-board-empty">No terminals available.</div>
+			}
 		</section>
 
 		<script src={ assets.URL("/static/transit/terminal-board.js") }></script>

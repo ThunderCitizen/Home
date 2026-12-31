@@ -38,12 +38,15 @@
     });
     resizeObs.observe(container);
 
-    // Refresh colors when the user toggles theme — ThemeColors cache
-    // invalidates on that event, so simply re-render.
+    // Click outside any tile clears the locked selection.
+    svgEl.addEventListener('click', function () {
+      lockedPackID = null;
+      hideInfo();
+    });
+
+    // Refresh colors when the user toggles theme or OS preference changes —
+    // layout.templ invalidates ThemeColors cache and dispatches theme-changed.
     window.addEventListener('theme-changed', render);
-    if (window.matchMedia) {
-      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
-    }
   }
 
   function unitColor(kind, tc) {
@@ -63,8 +66,8 @@
       if (h.length === 3) h = h.split('').map(function (c) { return c + c; }).join('');
       return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
     }
-    var a = parse(hex || '#666666');
-    var b = parse(withHex || '#000000');
+    var a = parse(hex || withHex);
+    var b = parse(withHex || hex);
     var r = Math.round(a[0] * alpha + b[0] * (1 - alpha));
     var g = Math.round(a[1] * alpha + b[1] * (1 - alpha));
     var bl = Math.round(a[2] * alpha + b[2] * (1 - alpha));
@@ -126,15 +129,15 @@
       .attr('y', function (d) { return d.y0; })
       .attr('width', function (d) { return Math.max(0, d.x1 - d.x0); })
       .attr('height', function (d) { return Math.max(0, d.y1 - d.y0); })
-      .attr('fill', tc.surfaceDark || '#111')
+      .attr('fill', tc.surfaceDark || tc.termBg)
       .attr('fill-opacity', 0.08)
-      .attr('stroke', function (d) { return d.data.hasError ? (tc.statusError || '#c00') : (tc.accent || '#888'); })
+      .attr('stroke', function (d) { return d.data.hasError ? tc.statusError : tc.accent; })
       .attr('stroke-width', 1);
 
     signerGroups.append('text')
       .attr('x', function (d) { return d.x0 + 10; })
       .attr('y', function (d) { return d.y0 + 18; })
-      .attr('fill', tc.accent || '#888')
+      .attr('fill', tc.accent)
       .attr('font-size', 11)
       .attr('font-weight', 700)
       .attr('letter-spacing', '0.08em')
@@ -163,7 +166,7 @@
       .attr('y', function (d) { return d.y0; })
       .attr('width', function (d) { return Math.max(0, d.x1 - d.x0); })
       .attr('height', function (d) { return Math.max(0, d.y1 - d.y0); })
-      .attr('fill', function (d) { return mix(unitColor(d.data.unit_kind, tc), tc.surfaceDark || '#000', 0.62); })
+      .attr('fill', function (d) { return mix(unitColor(d.data.unit_kind, tc), tc.surfaceDark || tc.termBg, 0.62); })
       .attr('stroke', function (d) { return unitColor(d.data.unit_kind, tc); })
       .attr('stroke-width', 0.75)
       .attr('rx', 2)
@@ -204,7 +207,7 @@
       sel.append('text')
         .attr('x', tx)
         .attr('y', ty + 14)
-        .attr('fill', tc.termFgDim || '#999')
+        .attr('fill', tc.termFgDim)
         .attr('font-size', 10)
         .attr('font-family', 'var(--font-mono)')
         .text(d.data.unit_label);
@@ -212,7 +215,7 @@
         sel.append('text')
           .attr('x', tx)
           .attr('y', ty + 28)
-          .attr('fill', tc.termFgDim || '#999')
+          .attr('fill', tc.termFgDim)
           .attr('font-size', 10)
           .attr('font-family', 'var(--font-mono)')
           .text(fmtNumber(d.data.total_rows) + ' rows · ' + d.data.dataset_count + ' ds');
@@ -228,16 +231,16 @@
       .attr('height', 3);
     pattern.append('rect').attr('width', 3).attr('height', 3).attr('fill', 'transparent');
     pattern.append('line').attr('x1', 0).attr('y1', 2).attr('x2', 3).attr('y2', 2)
-      .attr('stroke', tc.surfaceDark || '#000').attr('stroke-width', 0.6).attr('opacity', 0.25);
+      .attr('stroke', tc.surfaceDark || tc.termBg).attr('stroke-width', 0.6).attr('opacity', 0.25);
 
     tiles.on('mouseenter', function (event, d) {
       showInfo(d.data);
-      d3.select(this).select('rect').attr('fill', mix(unitColor(d.data.unit_kind, tc), tc.surfaceDark || '#000', 0.88));
+      d3.select(this).select('rect').attr('fill', mix(unitColor(d.data.unit_kind, tc), tc.surfaceDark || tc.termBg, 0.88));
     });
     tiles.on('mouseleave', function (event, d) {
       // Revert the hover fill but keep any locked selection visible
       // in the info bar — only clear when nothing is locked.
-      d3.select(this).select('rect').attr('fill', mix(unitColor(d.data.unit_kind, tc), tc.surfaceDark || '#000', 0.62));
+      d3.select(this).select('rect').attr('fill', mix(unitColor(d.data.unit_kind, tc), tc.surfaceDark || tc.termBg, 0.62));
       if (!lockedPackID) hideInfo();
       else restoreLocked();
     });
@@ -258,12 +261,6 @@
     tiles.on('focus', function (event, d) { showInfo(d.data); });
     tiles.on('blur', function () {
       if (!lockedPackID) hideInfo();
-    });
-
-    // Click outside any tile clears the locked selection.
-    svgEl.addEventListener('click', function () {
-      lockedPackID = null;
-      hideInfo();
     });
   }
 

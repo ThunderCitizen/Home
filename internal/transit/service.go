@@ -49,6 +49,7 @@ func (s *Service) RouteMeta(ctx context.Context) []RouteMetaAPI {
 	to := ServiceDate()
 	v, err := s.reporter.repo.AllRouteMeta(ctx, to.AddDate(0, 0, -6), to)
 	if err != nil {
+		streamLog.Warn("route meta query failed", "err", err)
 		return nil
 	}
 	return v
@@ -87,6 +88,9 @@ func (s *Service) Stats(ctx context.Context, variant string) *StatsReport {
 		return nil
 	}
 	if err != nil || ctx.Err() != nil {
+		if err != nil {
+			streamLog.Warn("stats query failed", "variant", variant, "err", err)
+		}
 		return nil
 	}
 	return report
@@ -108,17 +112,13 @@ func (s *Service) LastLiveAt() int64 {
 	return s.stream.LastLiveAt()
 }
 
-// CancelDetails reads the per-trip cancel log for [from, to] directly.
-func (s *Service) CancelDetails(ctx context.Context, from, to time.Time) ([]CancelDetail, error) {
-	return LoadCancelDetails(ctx, s.db, from, to)
-}
-
 // AllStops reads the current stop inventory.
 func (s *Service) AllStops(ctx context.Context) []Stop {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	v, err := s.reporter.AllStopsReport(ctx)
 	if err != nil {
+		streamLog.Warn("all stops query failed", "err", err)
 		return nil
 	}
 	return v
@@ -130,6 +130,7 @@ func (s *Service) StopAnalytics(ctx context.Context) []StopAnalyticsRow {
 	defer cancel()
 	v, err := s.reporter.repo.StopAnalytics(ctx, 7)
 	if err != nil {
+		streamLog.Warn("stop analytics query failed", "err", err)
 		return nil
 	}
 	return v
@@ -165,13 +166,18 @@ func (s *Service) RouteTimepointSchedule(ctx context.Context, routeID string, da
 // looks like "no service." Observed data is the authority for past and
 // current days. Future days never need this function because the week picker
 // template disables them via the d.IsFuture check regardless.
-func (s *Service) RouteServiceDays(ctx context.Context, routeID string, refDate time.Time) map[string]bool {
+func weekBounds(refDate time.Time) (monday, sunday time.Time) {
 	offset := int(refDate.Weekday()) - 1
 	if offset < 0 {
 		offset = 6
 	}
-	monday := refDate.AddDate(0, 0, -offset)
-	sunday := monday.AddDate(0, 0, 6)
+	monday = refDate.AddDate(0, 0, -offset)
+	sunday = monday.AddDate(0, 0, 6)
+	return monday, sunday
+}
+
+func (s *Service) RouteServiceDays(ctx context.Context, routeID string, refDate time.Time) map[string]bool {
+	monday, sunday := weekBounds(refDate)
 
 	rows, err := s.db.Query(ctx, `
 		SELECT day::date::text
@@ -201,12 +207,7 @@ func (s *Service) RouteServiceDays(ctx context.Context, routeID string, refDate 
 
 // RouteCancelDays returns cancellation counts per day in the week of refDate for routeID.
 func (s *Service) RouteCancelDays(ctx context.Context, routeID string, refDate time.Time) map[string]int {
-	offset := int(refDate.Weekday()) - 1
-	if offset < 0 {
-		offset = 6
-	}
-	monday := refDate.AddDate(0, 0, -offset)
-	sunday := monday.AddDate(0, 0, 6)
+	monday, sunday := weekBounds(refDate)
 
 	rows, err := s.db.Query(ctx, `
 		SELECT start_date, COUNT(DISTINCT trip_id)

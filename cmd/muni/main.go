@@ -23,9 +23,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"thundercitizen/internal/config"
+	"thundercitizen/internal/database"
 	"thundercitizen/internal/muni"
 )
 
@@ -58,11 +56,11 @@ func runExtract(args []string) {
 		fail("flags: %v", err)
 	}
 
-	dbURL := config.Secret("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/thundercitizen?sslmode=disable")
+	dbURL := database.DefaultURL()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
-	pool, err := pgxpool.New(ctx, dbURL)
+	pool, err := database.Connect(ctx, dbURL)
 	if err != nil {
 		fail("connect: %v", err)
 	}

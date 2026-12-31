@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"thundercitizen/internal/transit/api"
 )
 
 const (
@@ -28,10 +29,7 @@ type shapePoint struct {
 	Seq int
 }
 
-type routeShape struct {
-	RouteID     string       `json:"route_id"`
-	Coordinates [][2]float64 `json:"coordinates"`
-}
+type routeShape = api.RouteShape
 
 func main() {
 	if err := run(); err != nil {
@@ -124,9 +122,18 @@ func readShapes() (map[string][]shapePoint, error) {
 		}
 
 		shapeID := getCol(record, cols, "shape_id")
-		lat, _ := strconv.ParseFloat(getCol(record, cols, "shape_pt_lat"), 64)
-		lon, _ := strconv.ParseFloat(getCol(record, cols, "shape_pt_lon"), 64)
-		seq, _ := strconv.Atoi(getCol(record, cols, "shape_pt_sequence"))
+		lat, err := strconv.ParseFloat(getCol(record, cols, "shape_pt_lat"), 64)
+		if err != nil {
+			return nil, fmt.Errorf("shape %s invalid lat %q: %w", shapeID, getCol(record, cols, "shape_pt_lat"), err)
+		}
+		lon, err := strconv.ParseFloat(getCol(record, cols, "shape_pt_lon"), 64)
+		if err != nil {
+			return nil, fmt.Errorf("shape %s invalid lon %q: %w", shapeID, getCol(record, cols, "shape_pt_lon"), err)
+		}
+		seq, err := strconv.Atoi(getCol(record, cols, "shape_pt_sequence"))
+		if err != nil {
+			return nil, fmt.Errorf("shape %s invalid seq %q: %w", shapeID, getCol(record, cols, "shape_pt_sequence"), err)
+		}
 
 		result[shapeID] = append(result[shapeID], shapePoint{Lat: lat, Lon: lon, Seq: seq})
 	}

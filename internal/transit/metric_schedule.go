@@ -14,6 +14,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"thundercitizen/internal/transitarchive"
 )
 
 // MetricStop retains the schedule and geography used to interpret an event.
@@ -175,7 +177,7 @@ func ImportMetricSchedule(ctx context.Context, db *pgxpool.Pool, dir, source str
 	months := map[int]bool{}
 	for _, row := range serviceRows {
 		d := row[2].(time.Time)
-		months[d.Year()*12+int(d.Month())] = true
+		months[transitarchive.MonthLockKey(d)] = true
 	}
 	keys := make([]int, 0, len(months))
 	for key := range months {
@@ -183,7 +185,7 @@ func ImportMetricSchedule(ctx context.Context, db *pgxpool.Pool, dir, source str
 	}
 	sort.Ints(keys)
 	for _, key := range keys {
-		if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared(23010,$1)`, key); err != nil {
+		if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1,$2)`, transitarchive.LockArchiveMonth, key); err != nil {
 			return "", err
 		}
 	}

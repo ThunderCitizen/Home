@@ -16,12 +16,12 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"thundercitizen/internal/config"
 	"thundercitizen/internal/council"
+	"thundercitizen/internal/database"
 )
 
 func main() {
@@ -39,7 +39,7 @@ func main() {
 	flag.Parse()
 
 	if *dump {
-		if err := exportSummaries(); err != nil {
+		if err := exportSummaries(*dbURL); err != nil {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
 			os.Exit(1)
 		}
@@ -47,7 +47,7 @@ func main() {
 	}
 
 	if *load {
-		if err := importSummaries(); err != nil {
+		if err := importSummaries(*dbURL); err != nil {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
 			os.Exit(1)
 		}
@@ -56,20 +56,22 @@ func main() {
 
 	if *reformat {
 		if *dbURL == "" {
-			*dbURL = config.Secret("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/thundercitizen?sslmode=disable")
+			*dbURL = database.DefaultURL()
 		}
 		apiKey := config.Secret("ANTHROPIC_API_KEY", "")
 		if apiKey == "" {
 			fmt.Fprintln(os.Stderr, "error: ANTHROPIC_API_KEY required")
 			os.Exit(1)
 		}
-		pool, err := pgxpool.New(context.Background(), *dbURL)
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer cancel()
+		pool, err := database.Connect(ctx, *dbURL)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
 			os.Exit(1)
 		}
 		defer pool.Close()
-		if err := reformatMeetings(context.Background(), pool, apiKey, 12); err != nil {
+		if err := reformatMeetings(ctx, pool, apiKey, 12); err != nil {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
 			os.Exit(1)
 		}
@@ -84,7 +86,7 @@ func main() {
 
 func run(term string, motionID int64, force, dryRun, meetingsOnly bool, model, meetingModel, dbURL string) error {
 	if dbURL == "" {
-		dbURL = config.Secret("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/thundercitizen?sslmode=disable")
+		dbURL = database.DefaultURL()
 	}
 
 	apiKey := config.Secret("ANTHROPIC_API_KEY", "")
@@ -92,8 +94,9 @@ func run(term string, motionID int64, force, dryRun, meetingsOnly bool, model, m
 		return fmt.Errorf("ANTHROPIC_API_KEY required in secrets.conf or env (use -dry-run to skip)")
 	}
 
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dbURL)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+	pool, err := database.Connect(ctx, dbURL)
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}

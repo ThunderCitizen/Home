@@ -25,13 +25,19 @@ func (s *Service) Live(ctx context.Context) (*liveData, error) {
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
 		v, err := s.reporter.repo.CurrentAlerts(gctx)
-		if err == nil {
-			alerts = v
+		if err != nil {
+			streamLog.Warn("live alerts query failed", "err", err)
+			return nil
 		}
+		alerts = v
 		return nil
 	})
 	g.Go(func() error {
-		v, _ := s.reporter.repo.FleetSize(gctx)
+		v, err := s.reporter.repo.FleetSize(gctx)
+		if err != nil {
+			streamLog.Warn("live fleet size query failed", "err", err)
+			return nil
+		}
 		fleetSize = v
 		return nil
 	})

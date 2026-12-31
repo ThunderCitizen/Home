@@ -14,12 +14,12 @@ import (
 // Used by the about page to show when we last successfully pulled from eScribe.
 // Returns zero time if no meetings have ever been scraped.
 func (s *Store) LastScrapedAt(ctx context.Context) (time.Time, error) {
-	var t time.Time
+	var t *time.Time
 	err := s.db.QueryRow(ctx, `SELECT MAX(scraped_at) FROM council_meetings`).Scan(&t)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) || t == nil {
 		return time.Time{}, nil
 	}
-	return t, err
+	return *t, err
 }
 
 // MeetingFilter specifies filter criteria for the meeting list.
@@ -291,29 +291,41 @@ func (s *Store) LoadVoteRecords(ctx context.Context, motionID int64) (*VoteRecor
 	return s.loadVoteRecords(ctx, motionID)
 }
 
-// MeetingIDsByDates returns a map from date string (YYYY-MM-DD) to meeting ID
-// for all council_meetings whose date matches one of the given dates.
-
-func (s *Store) MeetingIDsByDates(ctx context.Context, dates []string) (map[string]string, error) {
-	if len(dates) == 0 {
-		return nil, nil
-	}
-	rows, err := s.db.Query(ctx,
-		`SELECT id, date::text FROM council_meetings WHERE date::text = ANY($1)`, dates)
+// LoadVoteRecordsByMeeting batch-loads vote records for all motions in a meeting.
+func (s *Store) LoadVoteRecordsByMeeting(ctx context.Context, meetingID string) (map[int64]*VoteRecord, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT vr.motion_id, vr.councillor, vr.position
+		FROM council_vote_records vr
+		JOIN council_motions mo ON mo.id = vr.motion_id
+		WHERE mo.meeting_id = $1
+		ORDER BY vr.motion_id, vr.councillor`, meetingID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	result := make(map[string]string, len(dates))
+	out := make(map[int64]*VoteRecord)
 	for rows.Next() {
-		var id, d string
-		if err := rows.Scan(&id, &d); err != nil {
+		var motionID int64
+		var name, pos string
+		if err := rows.Scan(&motionID, &name, &pos); err != nil {
 			return nil, err
 		}
-		result[d] = id
+		vr := out[motionID]
+		if vr == nil {
+			vr = &VoteRecord{}
+			out[motionID] = vr
+		}
+		switch pos {
+		case "for":
+			vr.For = append(vr.For, name)
+		case "against":
+			vr.Against = append(vr.Against, name)
+		case "absent":
+			vr.Absent = append(vr.Absent, name)
+		}
 	}
-	return result, rows.Err()
+	return out, rows.Err()
 }
 
 // SearchMotions returns motions matching the filter, with total count for pagination.
@@ -389,49 +401,7 @@ func (s *Store) SearchMotions(ctx context.Context, f MotionFilter) ([]MotionRow,
 	return motions, total, rows.Err()
 }
 
-// MotionDetail is a single motion with full vote records.
-
-type MotionDetail struct {
-	MotionRow
-	RawText string
-	Votes   *VoteRecord
-}
-
-// GetMotion returns a single motion by ID with vote records.
-
-func (s *Store) GetMotion(ctx context.Context, id int64) (*MotionDetail, error) {
-	md := &MotionDetail{}
-	err := s.db.QueryRow(ctx, `
-		SELECT mo.id, m.date::text, m.term, m.id, COALESCE(m.minutes_url, ''),
-		       mo.agenda_item, COALESCE(mo.llm_summary, ''), mo.moved_by, mo.seconded_by, mo.motion_text, mo.result,
-		       mo.media_url, mo.raw_text
-		FROM council_motions mo
-		JOIN council_meetings m ON m.id = mo.meeting_id
-		WHERE mo.id = $1`, id,
-	).Scan(&md.ID, &md.Date, &md.Term, &md.MeetingID, &md.MinutesURL,
-		&md.AgendaItem, &md.Summary, &md.MovedBy, &md.SecondedBy, &md.Text, &md.Result,
-		&md.MediaURL, &md.RawText)
-	if err != nil {
-		return nil, err
-	}
-
-	// Load vote counts
-	if err := s.db.QueryRow(ctx, `
-		SELECT COALESCE(count(*) FILTER (WHERE position='for'), 0),
-		       COALESCE(count(*) FILTER (WHERE position='against'), 0)
-		FROM council_vote_records WHERE motion_id = $1`, id,
-	).Scan(&md.YeaCount, &md.NayCount); err != nil {
-		log.Warn("vote count query failed", "motion_id", id, "err", err)
-	}
-
-	// Load vote records
-	md.Votes, _ = s.loadVoteRecords(ctx, id)
-
-	return md, nil
-}
-
 // MotionStats returns aggregate counts for a term (or all if term is empty).
-
 func (s *Store) MotionStats(ctx context.Context, term string) (meetings, totalMotions, recordedVotes int, err error) {
 	if term == "" {
 		err = s.db.QueryRow(ctx, `
@@ -452,7 +422,6 @@ func (s *Store) MotionStats(ctx context.Context, term string) (meetings, totalMo
 }
 
 // UnsummarizedMotion is a motion needing LLM summarization.
-
 type UnsummarizedMotion struct {
 	ID         int64
 	AgendaItem string
@@ -462,8 +431,7 @@ type UnsummarizedMotion struct {
 	NayCount   int
 }
 
-// MotionSummaryUpdate holds LLM-generated fields to write back.
-
+// ListUnsummarized returns motions without LLM summaries, optionally filtered by term or ID.
 func (s *Store) ListUnsummarized(ctx context.Context, term string, motionID int64, force bool) ([]UnsummarizedMotion, error) {
 	where := "WHERE 1=1"
 	args := []any{}
@@ -511,8 +479,7 @@ func (s *Store) ListUnsummarized(ctx context.Context, term string, motionID int6
 	return motions, rows.Err()
 }
 
-// UpdateMotionSummary writes LLM-generated summary fields for a motion.
-
+// UnsummarizedMeetingMotion is a motion's summary data used to build a meeting-level prompt.
 type UnsummarizedMeetingMotion struct {
 	Label   string
 	Summary string
@@ -599,87 +566,6 @@ func (s *Store) ListUnsummarizedMeetings(ctx context.Context, term string, force
 	}
 
 	return meetings, nil
-}
-
-// UpdateMeetingSummary writes an LLM-generated summary for a meeting.
-
-func (s *Store) LoadMeetings(ctx context.Context, term string) ([]Meeting, error) {
-	rows, err := s.db.Query(ctx, `
-		SELECT id, date::text, title, COALESCE(minutes_url, ''), COALESCE(pdf_file, ''),
-		       COALESCE(llm_summary, '')
-		FROM council_meetings
-		WHERE term = $1
-		ORDER BY date`, term)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var meetings []Meeting
-	for rows.Next() {
-		var m Meeting
-		if err := rows.Scan(&m.ID, &m.Date, &m.Title, &m.MinutesURL, &m.PDFFile, &m.Summary); err != nil {
-			return nil, err
-		}
-		meetings = append(meetings, m)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	for i := range meetings {
-		meetings[i].Motions, err = s.loadMotions(ctx, meetings[i].ID)
-		if err != nil {
-			return nil, fmt.Errorf("loading motions for %s: %w", meetings[i].ID, err)
-		}
-	}
-
-	return meetings, nil
-}
-
-func (s *Store) loadMotions(ctx context.Context, meetingID string) ([]Motion, error) {
-	rows, err := s.db.Query(ctx, `
-		SELECT id, motion_text, moved_by, seconded_by, result, raw_text,
-		       COALESCE(agenda_item, ''), COALESCE(llm_summary, ''), COALESCE(llm_label, ''),
-		       COALESCE(media_url, '')
-		FROM council_motions
-		WHERE meeting_id = $1
-		ORDER BY motion_index`, meetingID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	type motionWithID struct {
-		id int64
-		Motion
-	}
-	var mots []motionWithID
-	for rows.Next() {
-		var m motionWithID
-		if err := rows.Scan(&m.id, &m.Text, &m.MovedBy, &m.SecondedBy, &m.Result, &m.RawText,
-			&m.AgendaItem, &m.Summary, &m.Label, &m.MediaURL); err != nil {
-			return nil, err
-		}
-		mots = append(mots, m)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	motions := make([]Motion, len(mots))
-	for i, m := range mots {
-		motions[i] = m.Motion
-		records, err := s.loadVoteRecords(ctx, m.id)
-		if err != nil {
-			return nil, err
-		}
-		if records != nil {
-			motions[i].Votes = records
-		}
-	}
-
-	return motions, nil
 }
 
 func (s *Store) loadVoteRecords(ctx context.Context, motionID int64) (*VoteRecord, error) {

@@ -12,8 +12,8 @@ import (
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"thundercitizen/internal/database"
 	"thundercitizen/internal/transit"
 	"thundercitizen/internal/transitprepare"
 )
@@ -36,7 +36,7 @@ func run(ctx context.Context, action string) error {
 	if url == "" {
 		return fmt.Errorf("DATABASE_URL is required")
 	}
-	conn, err := pgx.Connect(ctx, url)
+	conn, err := database.ConnectOne(ctx, url)
 	if err != nil {
 		return err
 	}

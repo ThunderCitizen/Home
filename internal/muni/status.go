@@ -11,13 +11,12 @@ import (
 type State string
 
 const (
-	StateIdle      State = "idle"
-	StateFetching  State = "fetching"
-	StateVerifying State = "verifying"
-	StateApplying  State = "applying"
-	StateOK        State = "ok"
-	StateError     State = "error"
-	StateSkipped   State = "skipped" // fast-path hit
+	StateIdle     State = "idle"
+	StateFetching State = "fetching"
+	StateApplying State = "applying"
+	StateOK       State = "ok"
+	StateError    State = "error"
+	StateSkipped  State = "skipped" // fast-path hit
 )
 
 // Status tracks what the apply goroutine is doing, plus the last

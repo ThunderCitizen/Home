@@ -1,8 +1,10 @@
 package munisign
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/pem"
 	"testing"
@@ -45,7 +47,10 @@ func testSignFS(t *testing.T, fsys fstest.MapFS, signer ssh.Signer) []byte {
 		t.Fatalf("HashFS: %v", err)
 	}
 
-	blob := signedData(Namespace, "sha512", []byte(rootHash))
+	blob, err := signedData(Namespace, "sha512", []byte(rootHash))
+	if err != nil {
+		t.Fatalf("signedData: %v", err)
+	}
 	sig, err := signer.Sign(rand.Reader, blob)
 	if err != nil {
 		t.Fatalf("sign: %v", err)
@@ -215,7 +220,10 @@ func TestParseSSHSig_RoundTrip(t *testing.T) {
 	signer, _ := testKey(t)
 
 	message := []byte("test-hash-hex")
-	blob := signedData(Namespace, "sha512", message)
+	blob, err := signedData(Namespace, "sha512", message)
+	if err != nil {
+		t.Fatalf("signedData: %v", err)
+	}
 	sig, err := signer.Sign(rand.Reader, blob)
 	if err != nil {
 		t.Fatalf("sign: %v", err)
@@ -243,14 +251,28 @@ func TestParseSSHSig_RoundTrip(t *testing.T) {
 
 func TestSignedData(t *testing.T) {
 	msg := []byte("hello")
-	data := signedData(Namespace, "sha512", msg)
-
-	// Should start with SSHSIG magic.
+	data, err := signedData(Namespace, "sha512", msg)
+	if err != nil {
+		t.Fatalf("sha512 signedData: %v", err)
+	}
 	if string(data[:6]) != sshsigMagic {
 		t.Errorf("magic: %q", data[:6])
 	}
+	sum512 := sha512.Sum512(msg)
+	if !bytes.HasSuffix(data, sum512[:]) {
+		t.Error("sha512 signedData did not embed SHA-512 digest")
+	}
 
-	// The message hash should be SHA-512 of "hello".
-	expected := sha512.Sum512(msg)
-	_ = expected // Verified implicitly via round-trip tests.
+	data256, err := signedData(Namespace, "sha256", msg)
+	if err != nil {
+		t.Fatalf("sha256 signedData: %v", err)
+	}
+	sum256 := sha256.Sum256(msg)
+	if !bytes.HasSuffix(data256, sum256[:]) {
+		t.Error("sha256 signedData did not embed SHA-256 digest")
+	}
+
+	if _, err := signedData(Namespace, "md5", msg); err == nil {
+		t.Error("expected error for unsupported hash algorithm")
+	}
 }

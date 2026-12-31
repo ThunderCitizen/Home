@@ -2,6 +2,8 @@ module thundercitizen
 
 go 1.26
 
+ignore node_modules
+
 require (
 	github.com/a-h/templ v0.2.793
 	github.com/anthropics/anthropic-sdk-go v1.27.1

@@ -7,26 +7,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"thundercitizen/internal/transit/chunk"
+	"thundercitizen/internal/transitarchive"
 )
-
-// BuildChunk uses the same daily recipes as the persisted rollup.
-func BuildChunk(ctx context.Context, db *pgxpool.Pool, routeID string, date time.Time, b Band) (*chunk.Chunk, error) {
-	release, err := lockMetricMonth(ctx, db, date)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
-	_, chunks, err := buildMetricDay(ctx, db, date)
-	if err != nil {
-		return nil, err
-	}
-	for _, c := range chunks {
-		if c.RouteID == routeID && c.Band == b.Name {
-			return c, nil
-		}
-	}
-	return nil, nil
-}
 
 // BuildChunksForDate atomically replaces a complete day and its recipe marker.
 // A crash cannot leave a partially rebuilt day that looks complete at next boot.
@@ -45,7 +27,7 @@ func BuildChunksForDate(ctx context.Context, db *pgxpool.Pool, date time.Time) (
 		return 0, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(23002,($1::date-date '2000-01-01'))`, date); err != nil {
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1,($2::date-date '2000-01-01'))`, transitarchive.LockChunkBuild, date); err != nil {
 		return 0, err
 	}
 	if _, err = tx.Exec(ctx, `DELETE FROM transit.route_band_chunk WHERE date=$1::date`, date); err != nil {

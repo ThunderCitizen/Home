@@ -28,8 +28,6 @@ func init() {
 	Register(capitalProjectBidsPlugin())
 }
 
-const collectedNow = "" // sentinel — plugins call time.Now() in Extract
-
 // Pack date boundaries. Declared as package-level vars so every plugin
 // producing a dataset in the same pack agrees on the unit range.
 // Thunder Bay's 2022 Council was sworn in 2022-11-15; the next term
@@ -37,8 +35,6 @@ const collectedNow = "" // sentinel — plugins call time.Now() in Extract
 var (
 	termStart2022 = time.Date(2022, 11, 15, 0, 0, 0, 0, time.UTC)
 	termEnd2022   = time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
-	termStart2026 = time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC)
-	termEnd2026   = time.Date(2030, 11, 14, 0, 0, 0, 0, time.UTC)
 	fy2026Start   = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	fy2026End     = time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
 	fy2027End     = time.Date(2027, 12, 31, 0, 0, 0, 0, time.UTC)
@@ -229,7 +225,9 @@ func (CouncilVotesPlugin) Apply(ctx context.Context, tx pgx.Tx, fsys fs.FS, ds D
 		JOIN council_motions m
 		  ON m.meeting_id = s.meeting_id
 		 AND m.motion_index = s.motion_index::integer
-		ON CONFLICT DO NOTHING`)
+		ON CONFLICT (motion_id, councillor) DO UPDATE SET
+			"position" = EXCLUDED."position",
+			source     = EXCLUDED.source`)
 	if err != nil {
 		return 0, fmt.Errorf("INSERT INTO council_vote_records: %w", err)
 	}

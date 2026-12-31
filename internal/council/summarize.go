@@ -104,9 +104,9 @@ func (s *Summarizer) Summarize(ctx context.Context, m UnsummarizedMotion) (*Summ
 		return nil, fmt.Errorf("parse response: %w (raw: %s)", err, text)
 	}
 
-	// Truncate label if too long
-	if len(result.Label) > 60 {
-		result.Label = result.Label[:57] + "..."
+	// Truncate label if too long (rune-safe)
+	if runes := []rune(result.Label); len(runes) > 60 {
+		result.Label = string(runes[:57]) + "..."
 	}
 
 	return &result, nil

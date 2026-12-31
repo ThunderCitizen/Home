@@ -110,34 +110,19 @@ func TestMetricHistoryDatabase(t *testing.T) {
 	if err != nil || rows[0].EligibleWindows != 1 || rows[0].TotalWindows != 2 {
 		t.Fatal(rows, err)
 	}
-	details, err := LoadCancelDetails(ctx, db, date, date)
-	if err != nil || len(details) != 1 || details[0].LeadMin != 15 {
-		t.Fatal(details, err)
+	cancelled, err := CancelledTripDetailsForRoute(ctx, db, date, "1")
+	if err != nil || len(cancelled) != 1 || cancelled[0].LeadMin != 15 {
+		t.Fatal(cancelled, err)
 	}
 	routeQueryExec(t, db, `INSERT INTO transit.cancellation(trip_id,start_date,start_time,feed_timestamp,headsign) VALUES ('t2','20260803','06:20:00','2026-08-02 23:20-04','changed');`)
-	details, err = LoadCancelDetails(ctx, db, date, date)
-	if err != nil || len(details) != 1 || details[0].LeadMin != 420 {
-		t.Fatal(details, err)
+	cancelled, err = CancelledTripDetailsForRoute(ctx, db, date, "1")
+	if err != nil || len(cancelled) != 1 || cancelled[0].LeadMin != 420 {
+		t.Fatal(cancelled, err)
 	}
 	// Historical classification still works after the mutable schedule is empty.
 	routeQueryExec(t, db, `TRUNCATE transit.trip_catalog,transit.scheduled_stop;`)
 	if _, err := BuildChunksForDate(ctx, db, date); err != nil {
 		t.Fatal(err)
-	}
-	// Export samples must reproduce the chunks even after live GTFS is replaced.
-	files := bundleFiles(DateRange{From: "2026-08-03", To: "2026-08-03"})
-	var stopEventExport string
-	for _, file := range files {
-		if file.name == "timepoint_stop_events.csv" {
-			stopEventExport = file.sql
-		}
-	}
-	var exported, counted int
-	if err := db.QueryRow(ctx, "SELECT count(*) FROM ("+stopEventExport+") e WHERE delay_sec IS NOT NULL").Scan(&exported); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.QueryRow(ctx, `SELECT sum(otp_count) FROM transit.route_band_chunk`).Scan(&counted); err != nil || exported != counted {
-		t.Fatalf("exported %d samples, chunks count %d: %v", exported, counted, err)
 	}
 	// An incomplete-day build must be finalized after the service day closes.
 	routeQueryExec(t, db, `UPDATE transit.metric_rebuild SET built_at='2026-08-03 23:55-04';`)

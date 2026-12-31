@@ -83,14 +83,24 @@ type AlertFeed struct {
 	Observations []AlertObservation
 }
 
-// FetchVehicles fetches and parses the vehicle positions feed.
+// FetchVehicles parses the vehicle positions feed.
 func (c *Client) FetchVehicles(ctx context.Context) (*VehicleFeed, error) {
-	feed, err := c.fetchFeed(ctx, VehicleFeedPath)
+	body, err := c.fetchRaw(ctx, VehicleFeedPath)
 	if err != nil {
 		return nil, err
 	}
+	return parseVehicleFeed(body)
+}
 
-	feedTS := feedTimestamp(feed)
+func parseVehicleFeed(body []byte) (*VehicleFeed, error) {
+	var feed gtfsrt.FeedMessage
+	if err := pb.Unmarshal(body, &feed); err != nil {
+		return nil, fmt.Errorf("decode protobuf: %w", err)
+	}
+	if feed.Header == nil || feed.Header.Timestamp == nil {
+		return nil, fmt.Errorf("feed missing header timestamp")
+	}
+	feedTS := feedTimestamp(&feed)
 	var positions []VehiclePosition
 
 	for _, entity := range feed.Entity {
@@ -322,12 +332,16 @@ func ShortVehicleID(id string) string {
 	return id
 }
 
-// FetchVehiclesWithDelay fetches both the vehicle positions and trip updates
-// feeds, then merges them by trip_id to attach delay to each vehicle.
-func (c *Client) FetchVehiclesWithDelay(ctx context.Context) ([]VehicleWithDelay, time.Time, error) {
-	vFeed, err := c.FetchVehicles(ctx)
+// FetchVehiclesWithDelayAndRaw fetches vehicle positions once (returning the
+// raw protobuf alongside parsed vehicles) and attaches live delays from trip updates.
+func (c *Client) FetchVehiclesWithDelayAndRaw(ctx context.Context) ([]VehicleWithDelay, []byte, time.Time, error) {
+	raw, err := c.fetchRaw(ctx, VehicleFeedPath)
 	if err != nil {
-		return nil, time.Time{}, err
+		return nil, nil, time.Time{}, err
+	}
+	vFeed, err := parseVehicleFeed(raw)
+	if err != nil {
+		return nil, nil, time.Time{}, err
 	}
 
 	// Build trip delay map from trip updates feed. Thunder Bay's feed only
@@ -381,7 +395,7 @@ func (c *Client) FetchVehiclesWithDelay(ctx context.Context) ([]VehicleWithDelay
 		}
 		result = append(result, vwd)
 	}
-	return result, vFeed.Timestamp, nil
+	return result, raw, vFeed.Timestamp, nil
 }
 
 // FetchVehiclesRaw returns the raw protobuf bytes for the vehicle positions feed.

@@ -210,18 +210,7 @@ func loadGeocoder(path string, areas []NamedArea) (*Geocoder, int, error) {
 			continue
 		}
 		pt := AddrPoint{Lat: r.Lat, Lon: r.Lon, Postcode: r.Postcode}
-		kExact := num + "|" + street + "|" + dir
-		if _, exists := g.exact[kExact]; !exists {
-			g.exact[kExact] = pt
-		}
-		kNoDir := num + "|" + street
-		if existing, exists := g.nodir[kNoDir]; exists {
-			if haversineMeters(existing.Lat, existing.Lon, pt.Lat, pt.Lon) > 150 {
-				g.ambig[kNoDir] = true
-			}
-		} else {
-			g.nodir[kNoDir] = pt
-		}
+		g.addPoint(num, street, dir, pt)
 		count++
 	}
 	return g, count, nil
@@ -360,6 +349,9 @@ var (
 	reClosedName      = regexp.MustCompile(`(?i)(\(\s*(permanently\s+closed|temporarily\s+closed|closed|coming\s+soon!?)\s*\)|coming\s+soon!\)|-\s*s\s*&\s*s\s*closed|\bout\s+of\s+business\b|\bpermanently\s+closed\b|\btemporarily\s+closed\b)`)
 	reMailingOrRural  = regexp.MustCompile(`(?i)\b(p\.?o\.?\s*box|r\.?r\.?\s*\d|site\s*\d|gen\.?\s*deliv|nolalu|silver\s+islet|lac\s+des|kakabeka|dorion|terrace\s+bay)\b`)
 	reCleanNameSuffix = regexp.MustCompile(`(?i)\s*\((new!?|coming soon!?|closed|temporarily closed)\)\s*$`)
+	reNonDigit        = regexp.MustCompile(`\D`)
+	reSlug            = regexp.MustCompile(`[^a-z0-9]+`)
+	reNumberedCorp    = regexp.MustCompile(`(?i)^\d{5,}\s+(ontario|canada|alberta|manitoba|saskatchewan|quebec|british columbia|nova scotia|new brunswick)\b`)
 )
 
 func isDefunctBrand(nn string) bool {
@@ -496,7 +488,7 @@ func parseStreetParts(addr string) (num, street, dir string) {
 	a = reTrailCity.ReplaceAllString(a, "")
 	// Handle "217-105 May St N" -> street num is 105
 	if m := reDashUnit.FindStringSubmatch(a); len(m) >= 2 {
-		num = regexp.MustCompile(`\D`).ReplaceAllString(m[1], "")
+		num = reNonDigit.ReplaceAllString(m[1], "")
 		a = strings.TrimSpace(a[len(m[0]):])
 	} else if m := reStreetNum.FindStringSubmatch(a); len(m) >= 2 {
 		num = m[1]
@@ -639,7 +631,7 @@ func cleanPhone(p string) string {
 	if p == "" {
 		return ""
 	}
-	digits := regexp.MustCompile(`\D`).ReplaceAllString(p, "")
+	digits := reNonDigit.ReplaceAllString(p, "")
 	if len(digits) == 11 && strings.HasPrefix(digits, "1") {
 		digits = digits[1:]
 	}
@@ -701,6 +693,9 @@ type Business struct {
 	Neighbourhood      string            `json:"neighbourhood,omitempty"`
 	RCIPStatus         string            `json:"rcip_status,omitempty"`
 	LMIA               *LMIASummary      `json:"lmia,omitempty"`
+	Closed             bool              `json:"closed,omitempty"`
+	ClosedNote         string            `json:"closed_note,omitempty"`
+	ClosedURL          string            `json:"closed_url,omitempty"`
 	Sources            []string          `json:"sources"`
 	SourceURLs         map[string]string `json:"source_urls,omitempty"`
 	SourceCount        int               `json:"source_count"`
@@ -2334,13 +2329,19 @@ func loadLMIA(path string, corpToDBA map[string]string) ([]RawRecord, map[string
 	sort.Slice(pubQuarters, func(i, j int) bool {
 		return pubQuarters[i].Quarter > pubQuarters[j].Quarter
 	})
-	if jb, err := json.Marshal(lmiaPublicDoc{
+	jb, err := json.Marshal(lmiaPublicDoc{
 		DatasetURL: lmiaDatasetURL,
 		Quarters:   pubQuarters,
 		Employers:  pubEmployers,
-	}); err == nil {
-		_ = os.MkdirAll("static/businesses", 0755)
-		_ = os.WriteFile("static/businesses/lmia.json", jb, 0644)
+	})
+	if err != nil {
+		return nil, stats, fmt.Errorf("marshal lmia.json: %w", err)
+	}
+	if err := os.MkdirAll("static/businesses", 0755); err != nil {
+		return nil, stats, fmt.Errorf("mkdir static/businesses: %w", err)
+	}
+	if err := os.WriteFile("static/businesses/lmia.json", jb, 0644); err != nil {
+		return nil, stats, fmt.Errorf("write static/businesses/lmia.json: %w", err)
 	}
 
 	stats["kept"] = len(out)
@@ -2418,7 +2419,7 @@ func loadChamber(path string, areas []NamedArea) ([]RawRecord, map[string]int, e
 			}
 		}
 		rawCat := strings.Join(r.CategoryID, ", ")
-		slug := strings.Trim(regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(strings.ToLower(r.Name), "-"), "-")
+		slug := strings.Trim(reSlug.ReplaceAllString(strings.ToLower(r.Name), "-"), "-")
 		out = append(out, RawRecord{
 			Source:      "tbchamber",
 			SourceID:    r.ID,
@@ -2735,10 +2736,6 @@ func hasSource(sources []string, s string) bool {
 	return false
 }
 
-func isCuratedOrOfficial(s string) bool {
-	return s != "overture" && s != "osm"
-}
-
 type OverrideExclude struct {
 	Name    string `json:"name"`
 	Address string `json:"address,omitempty"`
@@ -2759,12 +2756,15 @@ type OverrideInclude struct {
 }
 
 type OverrideReclassify struct {
-	Name     string `json:"name"`
-	Address  string `json:"address,omitempty"`
-	NewName  string `json:"new_name,omitempty"`
-	Category string `json:"category,omitempty"`
-	Website  string `json:"website,omitempty"`
-	Reason   string `json:"reason,omitempty"`
+	Name       string `json:"name"`
+	Address    string `json:"address,omitempty"`
+	NewName    string `json:"new_name,omitempty"`
+	Category   string `json:"category,omitempty"`
+	Website    string `json:"website,omitempty"`
+	Closed     bool   `json:"closed,omitempty"`
+	ClosedNote string `json:"closed_note,omitempty"`
+	ClosedURL  string `json:"closed_url,omitempty"`
+	Reason     string `json:"reason,omitempty"`
 }
 
 type OverrideMerge struct {
@@ -2785,10 +2785,15 @@ type Overrides struct {
 func loadOverrides(path string) Overrides {
 	b, err := os.ReadFile(path)
 	if err != nil {
+		if !os.IsNotExist(err) {
+			panic(fmt.Errorf("read overrides %s: %w", path, err))
+		}
 		return Overrides{}
 	}
 	var ov Overrides
-	_ = json.Unmarshal(b, &ov)
+	if err := json.Unmarshal(b, &ov); err != nil {
+		panic(fmt.Errorf("parse overrides %s: %w", path, err))
+	}
 	return ov
 }
 
@@ -3138,7 +3143,7 @@ func main() {
 	uniqueBySrc := map[string]int{}
 
 	normPhoneDigits := func(p string) string {
-		d := regexp.MustCompile(`\D`).ReplaceAllString(p, "")
+		d := reNonDigit.ReplaceAllString(p, "")
 		if len(d) == 11 && strings.HasPrefix(d, "1") {
 			d = d[1:]
 		}
@@ -3551,6 +3556,21 @@ func main() {
 				b.Website = cleanURL(ov.Website)
 				changed = true
 			}
+			if ov.Closed && !b.Closed {
+				b.Closed = true
+				changed = true
+			}
+			if ov.ClosedNote != "" && ov.ClosedNote != b.ClosedNote {
+				b.ClosedNote = ov.ClosedNote
+				changed = true
+			}
+			if ov.ClosedURL != "" {
+				cu := cleanURL(ov.ClosedURL)
+				if cu != b.ClosedURL {
+					b.ClosedURL = cu
+					changed = true
+				}
+			}
 			if changed {
 				reclassified++
 			}
@@ -3560,15 +3580,18 @@ func main() {
 		fmt.Printf("Applied %d field overrides from overrides.json\n", reclassified)
 	}
 
-	reNumberedCorp := regexp.MustCompile(`(?i)^\d{5,}\s+(ontario|canada|alberta|manitoba|saskatchewan|quebec|british columbia|nova scotia|new brunswick)\b`)
 	sort.Slice(merged, func(i, j int) bool {
 		ni := reNumberedCorp.MatchString(merged[i].Name)
 		nj := reNumberedCorp.MatchString(merged[j].Name)
 		if ni != nj {
 			return !ni
 		}
+		li, lj := strings.ToLower(merged[i].Name), strings.ToLower(merged[j].Name)
+		if li != lj {
+			return li < lj
+		}
 		if merged[i].Name != merged[j].Name {
-			return strings.ToLower(merged[i].Name) < strings.ToLower(merged[j].Name)
+			return merged[i].Name < merged[j].Name
 		}
 		return merged[i].Address < merged[j].Address
 	})
@@ -3588,10 +3611,15 @@ func main() {
 	if err := os.WriteFile("data/businesses/businesses.json", jb, 0644); err != nil {
 		panic(err)
 	}
-	if err := os.MkdirAll("static/businesses", 0755); err == nil {
-		if compact, err := json.Marshal(merged); err == nil {
-			_ = os.WriteFile("static/businesses/businesses.json", compact, 0644)
-		}
+	if err := os.MkdirAll("static/businesses", 0755); err != nil {
+		panic(err)
+	}
+	compact, err := json.Marshal(merged)
+	if err != nil {
+		panic(err)
+	}
+	if err := os.WriteFile("static/businesses/businesses.json", compact, 0644); err != nil {
+		panic(err)
 	}
 
 	// Write CSV
@@ -3600,7 +3628,9 @@ func main() {
 		panic(err)
 	}
 	cw := csv.NewWriter(cf)
-	_ = cw.Write([]string{"id", "name", "category", "source_count", "sources", "ward", "neighbourhood", "address", "postcode", "phone", "website", "hours", "justthemenu_url", "rcip_status", "lmia_positions", "lat", "lon"})
+	if err := cw.Write([]string{"id", "name", "category", "source_count", "sources", "ward", "neighbourhood", "address", "postcode", "phone", "website", "hours", "justthemenu_url", "rcip_status", "lmia_positions", "lat", "lon"}); err != nil {
+		panic(err)
+	}
 	for _, b := range merged {
 		latS, lonS := "", ""
 		if b.Lat != nil {
@@ -3611,15 +3641,22 @@ func main() {
 		if b.LMIA != nil {
 			lmiaPos = strconv.Itoa(b.LMIA.ApprovedPositions)
 		}
-		_ = cw.Write([]string{
+		if err := cw.Write([]string{
 			b.ID, b.Name, b.Category,
 			strconv.Itoa(b.SourceCount), strings.Join(b.Sources, "|"),
 			b.Ward, b.Neighbourhood, b.Address, b.Postcode, b.Phone, b.Website, b.Hours,
 			b.JustTheMenuURL, b.RCIPStatus, lmiaPos, latS, lonS,
-		})
+		}); err != nil {
+			panic(err)
+		}
 	}
 	cw.Flush()
-	_ = cf.Close()
+	if err := cw.Error(); err != nil {
+		panic(err)
+	}
+	if err := cf.Close(); err != nil {
+		panic(err)
+	}
 
 	// Audit report
 	var sb strings.Builder

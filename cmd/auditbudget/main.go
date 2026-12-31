@@ -13,19 +13,15 @@ import (
 	"os"
 
 	"thundercitizen/internal/budget"
-	"thundercitizen/internal/config"
-
-	"github.com/jackc/pgx/v5/pgxpool"
+	"thundercitizen/internal/database"
 )
 
 func main() {
 	year := flag.Int("year", 2026, "fiscal year to audit")
 	flag.Parse()
 
-	dsn := config.Secret("DATABASE_URL", "postgres:///thundercitizen")
-
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
+	pool, err := database.Connect(ctx, database.DefaultURL())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "connect: %v\n", err)
 		os.Exit(1)

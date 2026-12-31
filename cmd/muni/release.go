@@ -1,12 +1,6 @@
 package main
 
-import (
-	"flag"
-	"os"
-	"path/filepath"
-
-	"thundercitizen/internal/munisign"
-)
+import "flag"
 
 // runRelease chains extract → sign → publish. Intended as the single command
 // operators invoke for a normal bundle release. Each stage uses the same code
@@ -25,20 +19,7 @@ func runRelease(args []string) {
 	runExtract([]string{"-out", *out})
 
 	logf("release stage 2/3: sign\n")
-	keyPath, err := autodetectSigningKey()
-	if err != nil {
-		fail("%v\n\n  drop your approved signer's public key into keys/approved/ so autodetect can find its private sibling in ~/.ssh/", err)
-	}
-	logf("auto-detected signing key: %s\n", keyPath)
-	sig, err := munisign.SignFS(*out, keyPath, logf)
-	if err != nil {
-		fail("%v", err)
-	}
-	sigPath := filepath.Join(*out, munisign.ManifestFile)
-	if err := os.WriteFile(sigPath, sig, 0o644); err != nil {
-		fail("write %s: %v", sigPath, err)
-	}
-	logf("wrote %s\n", sigPath)
+	runSign([]string{*out})
 
 	logf("release stage 3/3: publish\n")
 	pubArgs := []string{"-dir", *out}

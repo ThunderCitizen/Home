@@ -35,8 +35,8 @@ type VotesFetchOptions struct {
 // DiscoverVoteSources lists every meeting PDF that the votes scraper would
 // download, after applying the term filter. The eSCRIBE meeting list endpoint
 // IS called (it's the cheap discovery step), but no PDFs are downloaded.
-func DiscoverVoteSources(_ context.Context, opts VotesFetchOptions) ([]fetch.Source, error) {
-	meetings, err := ListMeetings()
+func DiscoverVoteSources(ctx context.Context, opts VotesFetchOptions) ([]fetch.Source, error) {
+	meetings, err := ListMeetings(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("listing meetings: %w", err)
 	}
@@ -72,7 +72,7 @@ func FetchVotes(ctx context.Context, opts VotesFetchOptions, pool *pgxpool.Pool)
 	}
 
 	fmt.Println("Fetching meeting list from eSCRIBE...")
-	meetings, err := ListMeetings()
+	meetings, err := ListMeetings(ctx)
 	if err != nil {
 		return fmt.Errorf("listing meetings: %w", err)
 	}
@@ -90,7 +90,7 @@ func FetchVotes(ctx context.Context, opts VotesFetchOptions, pool *pgxpool.Pool)
 			if m.MinutesURL == "" || m.PDFFile == "" {
 				continue
 			}
-			_, err := DownloadPDF(m.MinutesURL, PDFDir, m.PDFFile)
+			_, err := DownloadPDF(ctx, m.MinutesURL, PDFDir, m.PDFFile)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "  warning: %v\n", err)
 				continue
@@ -112,7 +112,7 @@ func FetchVotes(ctx context.Context, opts VotesFetchOptions, pool *pgxpool.Pool)
 		if _, err := os.Stat(pdfPath); err != nil {
 			continue
 		}
-		text, err := ExtractText(pdfPath)
+		text, err := ExtractText(ctx, pdfPath)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "  warning: %s: %v\n", m.PDFFile, err)
 			continue
@@ -136,67 +136,13 @@ func FetchVotes(ctx context.Context, opts VotesFetchOptions, pool *pgxpool.Pool)
 
 		if _, err := os.Stat(SummariesPath); err == nil {
 			fmt.Println("  Loading LLM summaries from summaries.json...")
-			if err := loadSummariesFromFile(ctx, pool); err != nil {
+			if err := ImportSummariesFromFile(ctx, pool, SummariesPath); err != nil {
 				fmt.Fprintf(os.Stderr, "  warning: loading summaries: %v\n", err)
 			}
 		}
 	}
 
 	return writeVotesJSON(meetings)
-}
-
-// ExportVotes pulls meetings from the DB and re-emits the per-term JSON files.
-// Used by the operator after a re-summarize / manual edit pass.
-func ExportVotes(ctx context.Context, opts VotesFetchOptions, pool *pgxpool.Pool) error {
-	if pool == nil {
-		return fmt.Errorf("export requires a database connection")
-	}
-	store := NewStore(pool)
-
-	terms := []string{"2022-2026", "2026-2030"}
-	if opts.Term != 0 {
-		terms = []string{fmt.Sprintf("%d-%d", opts.Term, opts.Term+4)}
-	}
-
-	for _, termLabel := range terms {
-		meetings, err := store.LoadMeetings(ctx, termLabel)
-		if err != nil {
-			return fmt.Errorf("loading %s: %w", termLabel, err)
-		}
-		if len(meetings) == 0 {
-			fmt.Printf("  No meetings for %s, skipping\n", termLabel)
-			continue
-		}
-		sort.Slice(meetings, func(i, j int) bool { return meetings[i].Date < meetings[j].Date })
-
-		idx := MeetingIndex{
-			Term:      termLabel,
-			ScrapedAt: time.Now().UTC(),
-			Meetings:  meetings,
-		}
-		electionYear := termLabel[:4]
-		outPath := filepath.Join(VotesOutDir, fmt.Sprintf("votes_%s.json", electionYear))
-		out, err := json.MarshalIndent(idx, "", "  ")
-		if err != nil {
-			return fmt.Errorf("marshaling %s: %w", termLabel, err)
-		}
-		if err := os.WriteFile(outPath, out, 0o644); err != nil {
-			return fmt.Errorf("writing %s: %w", outPath, err)
-		}
-
-		motionCount, enriched := 0, 0
-		for _, m := range meetings {
-			motionCount += len(m.Motions)
-			for _, mot := range m.Motions {
-				if mot.Summary != "" {
-					enriched++
-				}
-			}
-		}
-		fmt.Printf("  Exported %s (%d meetings, %d motions, %d with summaries)\n",
-			outPath, len(meetings), motionCount, enriched)
-	}
-	return nil
 }
 
 func filterMeetingsByTerm(meetings []Meeting, termLabel string) []Meeting {
@@ -256,46 +202,64 @@ func writeVotesJSON(meetings []Meeting) error {
 	return nil
 }
 
-// loadSummariesFromFile applies LLM-generated motion/meeting summaries
-// from the flat summaries.json file to rows that don't already have one.
-// This is an UPDATE pass over council_motions and council_meetings —
-// matched by (meeting_id, agenda_item) for motions and (id) for meetings.
-func loadSummariesFromFile(ctx context.Context, pool *pgxpool.Pool) error {
-	data, err := os.ReadFile(SummariesPath)
+// SummaryExport is the on-disk format for summaries.json.
+type SummaryExport struct {
+	Motions  []MotionSummaryExport  `json:"motions"`
+	Meetings []MeetingSummaryExport `json:"meetings"`
+}
+
+// MotionSummaryExport is one motion summary entry in summaries.json.
+type MotionSummaryExport struct {
+	MeetingID  string `json:"meeting_id"`
+	AgendaItem string `json:"agenda_item"`
+	LLMSummary string `json:"llm_summary"`
+	LLMLabel   string `json:"llm_label"`
+	LLMModel   string `json:"llm_model"`
+	MediaURL   string `json:"media_url"`
+}
+
+// MeetingSummaryExport is one meeting summary entry in summaries.json.
+type MeetingSummaryExport struct {
+	MeetingID  string `json:"meeting_id"`
+	LLMSummary string `json:"llm_summary"`
+	LLMModel   string `json:"llm_model"`
+}
+
+// ImportSummariesFromFile applies LLM-generated motion/meeting summaries from
+// path to rows that don't already have one. Motions with empty agenda_item are
+// skipped because (meeting_id, ”) would match every unlabelled motion in that
+// meeting.
+func ImportSummariesFromFile(ctx context.Context, pool *pgxpool.Pool, path string) error {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	var export struct {
-		Motions []struct {
-			MeetingID  string `json:"meeting_id"`
-			AgendaItem string `json:"agenda_item"`
-			LLMSummary string `json:"llm_summary"`
-			LLMLabel   string `json:"llm_label"`
-			LLMModel   string `json:"llm_model"`
-			MediaURL   string `json:"media_url"`
-		} `json:"motions"`
-		Meetings []struct {
-			MeetingID  string `json:"meeting_id"`
-			LLMSummary string `json:"llm_summary"`
-			LLMModel   string `json:"llm_model"`
-		} `json:"meetings"`
-	}
+	var export SummaryExport
 	if err := json.Unmarshal(data, &export); err != nil {
 		return err
 	}
 
-	motionUpdated := 0
+	motionUpdated, motionSkipped := 0, 0
 	for _, r := range export.Motions {
+		if r.AgendaItem == "" {
+			motionSkipped++
+			continue
+		}
 		tag, err := pool.Exec(ctx, `
 			UPDATE council_motions
 			SET llm_summary = $1, llm_label = $2, llm_model = $3,
 			    media_url = NULLIF($4, '')
-			WHERE meeting_id = $5 AND agenda_item = $6 AND llm_summary = ''`,
+			WHERE id = (
+				SELECT id FROM council_motions
+				WHERE meeting_id = $5 AND agenda_item = $6 AND llm_summary = ''
+				ORDER BY motion_index
+				LIMIT 1
+			)`,
 			r.LLMSummary, r.LLMLabel, r.LLMModel,
 			r.MediaURL,
 			r.MeetingID, r.AgendaItem)
 		if err != nil {
-			continue
+			return fmt.Errorf("updating motion (%s, %s): %w", r.MeetingID, r.AgendaItem, err)
 		}
 		motionUpdated += int(tag.RowsAffected())
 	}
@@ -308,10 +272,11 @@ func loadSummariesFromFile(ctx context.Context, pool *pgxpool.Pool) error {
 			WHERE id = $3 AND llm_summary = ''`,
 			r.LLMSummary, r.LLMModel, r.MeetingID)
 		if err != nil {
-			continue
+			return fmt.Errorf("updating meeting %s: %w", r.MeetingID, err)
 		}
 		meetingUpdated += int(tag.RowsAffected())
 	}
-	fmt.Printf("  Loaded %d motion summaries, %d meeting summaries\n", motionUpdated, meetingUpdated)
+	fmt.Printf("  Loaded %d motion summaries (%d skipped without agenda_item), %d meeting summaries\n",
+		motionUpdated, motionSkipped, meetingUpdated)
 	return nil
 }

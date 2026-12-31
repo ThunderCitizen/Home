@@ -66,15 +66,8 @@
 #
 #        docker compose -f docker-compose.prod.yml logs -f
 #
-#   3. Apply data patches once after first boot (they are intentionally NOT
-#      in the image — see the Dockerfile header). Easiest path:
-#
-#        for f in patches/*.sql; do
-#          docker compose -f docker-compose.prod.yml exec -T db \
-#            psql -U thundercitizen -d thundercitizen < "$f"
-#        done
-#
-#      (This bypasses the patches CLI's tracking table — fine for first apply.)
+#   3. Curated data ships as a signed muni bundle applied automatically on
+#      boot (no manual SQL patch step required).
 
 # Distinct project name so prod containers, networks, and volumes never
 # collide with the dev stack (`docker-compose.yml`, project `thundercitizen`).
@@ -302,7 +295,7 @@ services:
       # running. Docker doesn't expose the running image ref to the
       # container, so we bake it in at compose parse time from the
       # same TC_IMAGE_TAG variable that selects the image above.
-      TC_IMAGE: ghcr.io/thundercitizen/home:${TC_IMAGE_TAG:-latest}
+      TC_IMAGE: ${TC_DEPLOY_IMAGE:-ghcr.io/thundercitizen/home:${TC_IMAGE_TAG:-latest}}
     volumes:
       - ./secrets:/run/secrets:ro
       - ./.deploy:/run/deploy:ro

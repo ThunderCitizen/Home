@@ -123,10 +123,12 @@ func (r *Reporter) TripPlan(ctx context.Context, origin, dest LatLng, fromStop, 
 		return nil, err
 	}
 
-	// Fetch currently cancelled trips (fresh, not cached)
-	cancelled, err := r.repo.CurrentCancelledTripIDs(ctx)
-	if err != nil {
-		cancelled = nil // degrade gracefully
+	// Fetch currently cancelled trips only when planning for today's service date.
+	var cancelled map[string]bool
+	if DateOnly(date).Equal(ServiceDate()) {
+		if c, err := r.repo.CurrentCancelledTripIDs(ctx, ServiceDate()); err == nil {
+			cancelled = c
+		}
 	}
 
 	// Run with cancelled trips excluded → available routes
@@ -146,26 +148,31 @@ func (r *Reporter) TripPlan(ctx context.Context, origin, dest LatLng, fromStop, 
 		return available, nil // degrade gracefully
 	}
 
-	// Find best available arrival for comparison
-	bestAvailableMin := 0
-	if len(available.Itineraries) > 0 {
-		bestAvailableMin = available.Itineraries[0].DurationMin
+	// Surface cancelled ideal option if no non-cancelled route exists, or if
+	// it would have been meaningfully faster (>= 3 min saved).
+	if len(available.Itineraries) == 0 && len(ideal.Itineraries) > 0 {
+		cancelledIt := ideal.Itineraries[0]
+		cancelledIt.Cancelled = true
+		available.Itineraries = append(available.Itineraries, cancelledIt)
+	} else {
+		// Find best available duration for comparison
+		bestAvailableMin := available.Itineraries[0].DurationMin
 		for _, it := range available.Itineraries {
 			if it.DurationMin < bestAvailableMin {
 				bestAvailableMin = it.DurationMin
 			}
 		}
-	}
 
-	// Check if any ideal itinerary is meaningfully faster (>= 3 min saved)
-	for _, idealIt := range ideal.Itineraries {
-		saved := bestAvailableMin - idealIt.DurationMin
-		if saved >= 3 {
-			cancelledIt := idealIt
-			cancelledIt.Cancelled = true
-			cancelledIt.CancelledSavedMin = saved
-			available.Itineraries = append(available.Itineraries, cancelledIt)
-			break // only show the single best cancelled option
+		// Check if any ideal itinerary is meaningfully faster (>= 3 min saved)
+		for _, idealIt := range ideal.Itineraries {
+			saved := bestAvailableMin - idealIt.DurationMin
+			if saved >= 3 {
+				cancelledIt := idealIt
+				cancelledIt.Cancelled = true
+				cancelledIt.CancelledSavedMin = saved
+				available.Itineraries = append(available.Itineraries, cancelledIt)
+				break // only show the single best cancelled option
+			}
 		}
 	}
 
@@ -196,9 +203,11 @@ func (r *Reporter) TripPlanArriveBy(ctx context.Context, origin, dest LatLng, fr
 		return nil, err
 	}
 
-	cancelled, err := r.repo.CurrentCancelledTripIDs(ctx)
-	if err != nil {
-		cancelled = nil
+	var cancelled map[string]bool
+	if DateOnly(date).Equal(ServiceDate()) {
+		if c, err := r.repo.CurrentCancelledTripIDs(ctx, ServiceDate()); err == nil {
+			cancelled = c
+		}
 	}
 
 	// Binary search: find latest departure where best arrival <= arriveSec
@@ -218,10 +227,20 @@ func (r *Reporter) TripPlanArriveBy(ctx context.Context, origin, dest LatLng, fr
 			continue
 		}
 
-		// Check if best itinerary arrives on time
-		best := result.Itineraries[0]
-		arrSec := parseHMS(best.Arrival + ":00")
-		if arrSec <= arriveSec {
+		// Check if any itinerary arrives on time (Itineraries is sorted by
+		// fewest transfers first, not earliest arrival).
+		onTime := false
+		for _, it := range result.Itineraries {
+			arrSec := it.arrSec
+			if arrSec <= 0 {
+				arrSec = parseHMS(it.Arrival + ":00")
+			}
+			if arrSec <= arriveSec {
+				onTime = true
+				break
+			}
+		}
+		if onTime {
 			bestResult = result
 			lo = mid + 60 // try later departure
 		} else {
@@ -241,6 +260,9 @@ func (r *Reporter) TripPlanArriveBy(ctx context.Context, origin, dest LatLng, fr
 func firstTransitDeparture(it Itinerary) int {
 	for _, leg := range it.Legs {
 		if leg.Type == "transit" && leg.Departure != "" {
+			if leg.depSec > 0 {
+				return leg.depSec
+			}
 			return parseHMS(leg.Departure + ":00")
 		}
 	}

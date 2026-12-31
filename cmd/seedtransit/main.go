@@ -54,12 +54,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/golang-migrate/migrate/v4"
-	_ "github.com/golang-migrate/migrate/v4/database/postgres"
-	_ "github.com/golang-migrate/migrate/v4/source/file"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"thundercitizen/internal/config"
+	"thundercitizen/internal/database"
 )
 
 func main() {
@@ -88,7 +85,7 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
-	dbURL := config.Secret("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/thundercitizen?sslmode=disable")
+	dbURL := database.DefaultURL()
 
 	// Run migrations first — this is a dev tool, but if the dev DB is
 	// stale (e.g. the server hasn't been bounced since a new migration
@@ -137,30 +134,11 @@ func summarize(s Summary, days int) {
 // openPool connects to the given URL with a short ping. Same pattern as
 // cmd/fetcher.
 func openPool(ctx context.Context, dbURL string) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(ctx, dbURL)
-	if err != nil {
-		return nil, fmt.Errorf("connect: %w", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("ping: %w", err)
-	}
-	return pool, nil
+	return database.Connect(ctx, dbURL)
 }
 
-// runMigrations applies any pending migrations from ./migrations using
-// golang-migrate. Same call shape as cmd/server's startup runner so the
-// seeder and the server agree on schema state.
 func runMigrations(dbURL string) error {
-	m, err := migrate.New("file://migrations", dbURL)
-	if err != nil {
-		return err
-	}
-	defer m.Close()
-	if err := m.Up(); err != nil && err != migrate.ErrNoChange {
-		return err
-	}
-	return nil
+	return database.MigrateUp(dbURL, "file://migrations")
 }
 
 func fail(format string, a ...any) {

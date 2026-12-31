@@ -103,6 +103,10 @@ func fmtDuration(min int) string {
 	return strconv.Itoa(h) + "h " + strconv.Itoa(m) + "m"
 }
 
+templ googleIcon(size string) {
+	<svg width={ size } height={ size } viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"></path><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"></path><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"></path><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"></path></svg>
+}
+
 // PlanResults renders the trip results partial — either summary bar or full accordion.
 templ PlanResults(vm PlanPartialViewModel) {
 	if vm.Plan == nil || len(vm.Plan.Itineraries) == 0 {
@@ -129,7 +133,7 @@ templ PlanResults(vm PlanPartialViewModel) {
 					<div>
 						<p>Try different stops or a later departure time.</p>
 						<a href={ templ.SafeURL(vm.gmapsURL()) } target="_blank" rel="noopener" class="trip-compare-btn">
-							<svg width="14" height="14" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"></path><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"></path><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"></path><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"></path></svg>
+							@googleIcon("14")
 							See Maps Route
 						</a>
 					</div>
@@ -142,15 +146,6 @@ templ PlanResults(vm PlanPartialViewModel) {
 		@planItinerary(vm.Plan.Itineraries[0], 0, true, vm.gmapsURL())
 		@templ.JSONScript("plan-data", vm.Plan)
 	}
-}
-
-templ routeBadges(legs []transit.Leg) {
-	<span class="trip-itin-badges">
-		for _, leg := range legs {
-			<span class="trip-itin-arrow">→</span>
-			<span class="stop-pred-route" { routeBadgeStyle(leg)... }>{ leg.RouteID }</span>
-		}
-	</span>
 }
 
 // journeyFlow renders: Depart HH:MM → [route] → [route] → Arrive HH:MM
@@ -181,7 +176,7 @@ templ planSummaryBar(vm PlanPartialViewModel) {
 			@journeyFlow(itin)
 		</span>
 		<a href={ templ.SafeURL(vm.gmapsURL()) } target="_blank" rel="noopener" class="route-summary-gmaps" title="Google Maps">
-			<svg width="12" height="12" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"></path><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"></path><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"></path><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"></path></svg>
+			@googleIcon("12")
 			Maps
 		</a>
 		<button type="button" class="route-summary-focus">Focus</button>
@@ -281,7 +276,7 @@ templ planItinerary(itin transit.Itinerary, idx int, expanded bool, gmapsURL str
 				<button type="button" class="trip-see-route" data-itin-idx={ strconv.Itoa(idx) }>See route on map</button>
 				if gmapsURL != "" {
 					<a href={ templ.SafeURL(gmapsURL) } target="_blank" rel="noopener" class="trip-compare-btn">
-						<svg width="14" height="14" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"></path><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"></path><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"></path><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"></path></svg>
+						@googleIcon("14")
 						See Maps Route
 					</a>
 				}

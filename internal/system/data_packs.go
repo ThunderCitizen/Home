@@ -326,7 +326,7 @@ func StatusBadgeClass(state muni.State) string {
 		return "badge-status-ok"
 	case muni.StateError:
 		return "badge-status-error"
-	case muni.StateFetching, muni.StateVerifying, muni.StateApplying:
+	case muni.StateFetching, muni.StateApplying:
 		return "badge-status-info"
 	default:
 		return "badge-status-muted"

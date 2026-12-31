@@ -13,10 +13,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/golang-migrate/migrate/v4"
-	_ "github.com/golang-migrate/migrate/v4/database/postgres"
-	_ "github.com/golang-migrate/migrate/v4/source/file"
-
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -103,7 +99,7 @@ func main() {
 
 	recorder := transit.NewRecorder(db)
 	go waitForActivation(transitCtx, os.Getenv("TC_DEPLOY_SLOT"), os.Getenv("TC_ACTIVATION_FILE"), func(writerCtx context.Context) {
-		go applyMuniBundle(db, cfg, trust, muniStatus)
+		go applyMuniBundle(writerCtx, db, cfg, trust, muniStatus)
 		recorder.Start(writerCtx)
 
 		// Keep transit.route_band_chunk populated without operator action:
@@ -199,7 +195,6 @@ func main() {
 	// the context is visible to every downstream middleware and handler,
 	// including Recoverer's panic log and RequestLogger's completion log.
 	r.Use(middleware.RequestID)
-	r.Use(middleware.Recoverer)
 	r.Use(middleware.SecureHeaders)
 	// Metrics counter sits between RequestID and RequestLogger. It reads
 	// the matched chi route pattern after next.ServeHTTP returns, so it
@@ -207,6 +202,9 @@ func main() {
 	// normalized buckets (/minutes/{id}, not /minutes/2026-03-17).
 	r.Use(metrics.Middleware)
 	r.Use(middleware.RequestLogger)
+	// Recoverer sits inside metrics and RequestLogger so panicked requests
+	// are recorded as 500s in metrics and access logs.
+	r.Use(middleware.Recoverer)
 	// Analytics: server-side pageview reporting to self-hosted GoatCounter.
 	// Disabled (pass-through) unless GOATCOUNTER_URL/TOKEN are set, so dev
 	// is unaffected. Placed after RequestLogger so it sees the same request
@@ -241,8 +239,25 @@ func main() {
 	if err := assets.Init("static", "/static"); err != nil {
 		log.Warn("asset fingerprint scan failed; serving without cache busters", "err", err)
 	}
-	staticFS := http.StripPrefix("/static/", http.FileServer(http.Dir("static")))
+	staticDir := http.Dir("static")
+	staticFS := http.StripPrefix("/static/", http.FileServer(staticDir))
 	r.Handle("/static/*", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		rel := strings.TrimPrefix(req.URL.Path, "/static/")
+		if rel == "" || strings.HasSuffix(rel, "/") {
+			http.NotFound(w, req)
+			return
+		}
+		f, err := staticDir.Open(rel)
+		if err != nil {
+			http.NotFound(w, req)
+			return
+		}
+		info, err := f.Stat()
+		_ = f.Close()
+		if err != nil || info.IsDir() {
+			http.NotFound(w, req)
+			return
+		}
 		w.Header().Set("Cache-Control", cache.Static)
 		staticFS.ServeHTTP(w, req)
 	}))
@@ -283,10 +298,12 @@ func main() {
 		if strings.ContainsAny(route, "{*") {
 			return nil
 		}
-		if strings.HasPrefix(route, "/api/") ||
-			strings.HasPrefix(route, "/static/") ||
-			route == "/health" ||
-			route == "/version" {
+		if middleware.IsNonPagePath(route) ||
+			route == "/👻/clerk-9f3a4b" ||
+			route == "/election/2026/candidates.csv" ||
+			route == "/businesses" ||
+			route == "/motions" ||
+			route == "/election" {
 			return nil
 		}
 		registryPaths = append(registryPaths, route)
@@ -364,8 +381,8 @@ func registerPageRoutes(r chi.Router, h *handlers.Handlers) {
 // is already accepting requests from the last-applied DB state when
 // this starts. Status updates flow through the shared muni.Status so
 // the /data admin page can render progress and errors.
-func applyMuniBundle(db *pgxpool.Pool, cfg *config.Config, trust *munisign.Trust, status *muni.Status) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+func applyMuniBundle(parentCtx context.Context, db *pgxpool.Pool, cfg *config.Config, trust *munisign.Trust, status *muni.Status) {
+	ctx, cancel := context.WithTimeout(parentCtx, 5*time.Minute)
 	defer cancel()
 
 	localDev := cfg.Environment != "production" && cfg.MuniURL == config.DataBaseURL+"/index.json"
@@ -459,14 +476,5 @@ func hashLocalBOD() (string, error) {
 }
 
 func runMigrations(databaseURL string) error {
-	m, err := migrate.New("file://migrations", databaseURL)
-	if err != nil {
-		return err
-	}
-	defer m.Close()
-
-	if err := m.Up(); err != nil && err != migrate.ErrNoChange {
-		return err
-	}
-	return nil
+	return database.MigrateUp(databaseURL, "file://migrations")
 }

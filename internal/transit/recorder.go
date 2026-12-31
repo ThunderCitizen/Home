@@ -342,7 +342,7 @@ func (r *Recorder) insertVehiclePositions(ctx context.Context, positions []Vehic
 	if batch.Len() == 0 {
 		return nil
 	}
-	return r.execBatch(ctx, batch, batch.Len(), "vehicle position")
+	return execBatch(ctx, r.db, batch, "batch insert vehicle position")
 }
 
 // upsertTripStopActuals writes per-stop delays to transit.stop_delay with
@@ -414,7 +414,7 @@ func (r *Recorder) upsertTripStopActuals(ctx context.Context, delays []DelayObse
 	if batch.Len() == 0 {
 		return nil
 	}
-	return r.execBatch(ctx, batch, batch.Len(), "trip stop actual")
+	return execBatch(ctx, r.db, batch, "batch insert trip stop actual")
 }
 
 // insertTripCancellations writes cancellations with denormalized headsign
@@ -443,7 +443,7 @@ func (r *Recorder) insertTripCancellations(ctx context.Context, cancellations []
 			c.ScheduleRelationship, headsign, patternID, lastArr,
 		)
 	}
-	return r.execBatch(ctx, batch, len(cancellations), "trip cancellation")
+	return execBatch(ctx, r.db, batch, "batch insert trip cancellation")
 }
 
 func (r *Recorder) insertAlertObservations(ctx context.Context, observations []AlertObservation) error {
@@ -458,16 +458,19 @@ func (r *Recorder) insertAlertObservations(ctx context.Context, observations []A
 			o.AffectedRoutes, o.AffectedStops,
 		)
 	}
-	return r.execBatch(ctx, batch, len(observations), "alert observation")
+	return execBatch(ctx, r.db, batch, "batch insert alert observation")
 }
 
-func (r *Recorder) execBatch(ctx context.Context, batch *pgx.Batch, count int, label string) error {
-	br := r.db.SendBatch(ctx, batch)
+func execBatch(ctx context.Context, db *pgxpool.Pool, batch *pgx.Batch, label string) error {
+	if batch.Len() == 0 {
+		return nil
+	}
+	br := db.SendBatch(ctx, batch)
 	defer br.Close()
 
-	for range count {
+	for range batch.Len() {
 		if _, err := br.Exec(); err != nil {
-			return fmt.Errorf("batch insert %s: %w", label, err)
+			return fmt.Errorf("%s: %w", label, err)
 		}
 	}
 	return nil

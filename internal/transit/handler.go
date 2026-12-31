@@ -3,10 +3,8 @@ package transit
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -97,60 +95,6 @@ func (h *Handler) APIRoutes() chi.Router {
 	return r
 }
 
-// MaxRangeDays caps how wide a custom window can be. One year bounds
-// query cost and response size even for malformed links.
-const MaxRangeDays = 366
-
-// parseDateRange builds a DateRange from ?from= and ?to= query params.
-// Both omitted → trailing 7 days ending today. Either malformed → falls
-// back to the default. To is clamped to today, From to today-365. If
-// from > to they're swapped. If the span exceeds MaxRangeDays, From
-// gets pulled forward to To - 365.
-func parseDateRange(r *http.Request, sinceDate string) DateRange {
-	today := Today()
-	q := r.URL.Query()
-
-	parse := func(s string) (time.Time, bool) {
-		t, err := time.ParseInLocation("2006-01-02", s, TZ)
-		return t, err == nil
-	}
-
-	to := today
-	if t, ok := parse(q.Get("to")); ok {
-		to = t
-	}
-	if to.After(today) {
-		to = today
-	}
-
-	from := to.AddDate(0, 0, -6)
-	if t, ok := parse(q.Get("from")); ok {
-		from = t
-	}
-
-	if from.After(to) {
-		from, to = to, from
-	}
-
-	if span := int(to.Sub(from).Hours()/24) + 1; span > MaxRangeDays {
-		from = to.AddDate(0, 0, -(MaxRangeDays - 1))
-	}
-
-	min := from
-	if sinceDate != "" {
-		if parsed, ok := parse(sinceDate); ok {
-			min = parsed
-		}
-	}
-
-	return DateRange{
-		From:    from.Format("2006-01-02"),
-		To:      to.Format("2006-01-02"),
-		MinDate: min.Format("2006-01-02"),
-		MaxDate: today.Format("2006-01-02"),
-	}
-}
-
 // parseMetricsMonth selects one calendar month for the Metrics cards. The
 // current month ends today; historical months end on their final day.
 func parseMetricsMonth(r *http.Request, sinceDate string) (MonthChoice, DateRange) {
@@ -190,38 +134,8 @@ func parseMetricsMonth(r *http.Request, sinceDate string) (MonthChoice, DateRang
 
 // --- helpers ---
 
-func fmtDelay(sec float64) string {
-	abs := sec
-	if abs < 0 {
-		abs = -abs
-	}
-	sign := ""
-	if sec < 0 {
-		sign = "-"
-	}
-	if abs < 60 {
-		return fmt.Sprintf("%s%.0fs", sign, abs)
-	}
-	m := int(abs) / 60
-	s := int(abs) % 60
-	if s > 0 {
-		return fmt.Sprintf("%s%dm%ds", sign, m, s)
-	}
-	return fmt.Sprintf("%s%dm", sign, m)
-}
-
 func writeJSON(w http.ResponseWriter, cacheControl string, v interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", cacheControl)
 	json.NewEncoder(w).Encode(v)
-}
-
-func parseDays(r *http.Request, defaultDays, maxDays int) int {
-	days := defaultDays
-	if d := r.URL.Query().Get("days"); d != "" {
-		if parsed, err := strconv.Atoi(d); err == nil && parsed > 0 && parsed <= maxDays {
-			days = parsed
-		}
-	}
-	return days
 }

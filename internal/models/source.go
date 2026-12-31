@@ -15,8 +15,6 @@ const (
 	SourceCity   SourceKind = "city"   // thunderbay.ca, tbdssab.ca
 	SourceGitHub SourceKind = "github" // github.com
 	SourcePDF    SourceKind = "pdf"    // .pdf URLs (when not a known publisher)
-	SourceData   SourceKind = "data"   // government data portals
-	SourceCode   SourceKind = "code"   // code references
 	SourceMedia  SourceKind = "media"  // video, podcasts
 	SourceWeb    SourceKind = "web"    // generic fallback
 )
@@ -74,17 +72,19 @@ func (r SourceRef) DisplayLabel() string {
 	if r.Label != "" {
 		return r.Label
 	}
+	u, err := url.Parse(r.URL)
+	if err == nil && u.Host != "" {
+		host := strings.ToLower(strings.TrimPrefix(u.Host, "www."))
+		// TBDSSAB gets its own label despite sharing SourceCity kind.
+		if strings.HasSuffix(host, "tbdssab.ca") {
+			return "TBDSSAB"
+		}
+	}
 	if label, ok := knownLabels[r.Kind()]; ok {
 		return label
 	}
-	u, err := url.Parse(r.URL)
 	if err != nil || u.Host == "" {
 		return r.URL
 	}
-	host := strings.TrimPrefix(u.Host, "www.")
-	// TBDSSAB gets its own label despite sharing SourceCity kind
-	if strings.HasSuffix(host, "tbdssab.ca") {
-		return "TBDSSAB"
-	}
-	return host
+	return strings.TrimPrefix(u.Host, "www.")
 }

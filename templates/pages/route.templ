@@ -2,8 +2,6 @@ package pages
 
 import (
 	"fmt"
-	"math"
-	"sort"
 	"strconv"
 	"strings"
 	"thundercitizen/internal/transit"
@@ -24,7 +22,7 @@ templ RouteSchedulePartial(vm transit.RouteViewModel) {
 }
 
 templ RouteScheduleTodayPartial(vm transit.RouteViewModel) {
-	@routeHeader(vm.ShortName, vm.LongName, vm.Color, vm.TextColor)
+	@routeHeaderInline(vm.ShortName, vm.LongName, vm.Color, vm.TextColor)
 	<section aria-label="Schedule" class="route-schedule">
 		<div id="route-schedule-body" class="route-schedule-body">
 			@routeScheduleBody(vm)
@@ -184,51 +182,22 @@ templ routeScheduleBody(vm transit.RouteViewModel) {
 			<p class="route-tp-note">On-time window: 1 min early to 5 min late. Actuals are best-effort estimates from GTFS-RT.</p>
 		</div>
 		@timetableHeaderSync()
-	} else if len(vm.Trips) == 0 {
+	} else {
 		<div class="route-no-service">
 			<span class="route-no-service-badge">No Service</span>
 			<p>This route does not operate on this day.</p>
 		</div>
-	} else {
-		<table class="route-trips-table" role="table">
-			<thead>
-				<tr>
-					<th>Departure</th>
-					<th>Arrival</th>
-					<th>Headsign</th>
-					if vm.IsToday {
-						<th>Status</th>
-					}
-				</tr>
-			</thead>
-			<tbody>
-				for _, t := range vm.Trips {
-					<tr class={ templ.KV("route-trip-canceled", t.Canceled) }>
-						if t.Canceled {
-							<td><s>{ formatGTFSTime(t.StartTime) }</s></td>
-							<td><s>{ formatGTFSTime(t.EndTime) }</s></td>
-							<td><s>{ t.Headsign }</s></td>
-							if vm.IsToday {
-								<td><span class="route-canceled-badge">CANCELED</span></td>
-							}
-						} else {
-							<td>{ formatGTFSTime(t.StartTime) }</td>
-							<td>{ formatGTFSTime(t.EndTime) }</td>
-							<td>{ t.Headsign }</td>
-							if vm.IsToday {
-								<td>{ tripStatus(t) }</td>
-							}
-						}
-					</tr>
-				}
-			</tbody>
-		</table>
 	}
 }
 
 templ timetableHeaderSync() {
 	<script>
 	(function(){
+		if (window.__timetableSyncWired) {
+			if (window.syncTimetableHeaders) window.syncTimetableHeaders();
+			return;
+		}
+		window.__timetableSyncWired = true;
 		function sync() {
 			document.querySelectorAll('.route-tp-scroll-wrap').forEach(function(wrap) {
 				var scroll = wrap.querySelector('.route-tp-scroll');
@@ -251,6 +220,8 @@ templ timetableHeaderSync() {
 					}
 				}
 
+				if (scroll.dataset.syncBound) return;
+				scroll.dataset.syncBound = '1';
 				// Sync horizontal scroll + fade hint — rAF-throttled, passive.
 				var hasScroll = scroll.scrollWidth > scroll.clientWidth + 4;
 				wrap.classList.toggle('has-scroll', hasScroll);
@@ -282,6 +253,13 @@ templ routeHeader(short, long, color, tc string) {
 	</div>
 }
 
+templ routeHeaderInline(short, long, color, tc string) {
+	<div class="route-detail-header">
+		<span class="route-color-badge" { badgeStyle(routeBadgeColor(color), routeBadgeFg(tc))... }>{ short }</span>
+		<h2 class="route-detail-title">{ routeDisplayName(short, long) }</h2>
+	</div>
+}
+
 func badgeStyle(bg, fg string) templ.Attributes {
 	return templ.Attributes{"style": "background: " + bg + "; color: " + fg}
 }
@@ -305,115 +283,6 @@ func routeDisplayName(short, long string) string {
 		return "Route " + short + " — " + long
 	}
 	return "Route " + short
-}
-
-func textColor(c string) string {
-	if c != "" {
-		return c
-	}
-	return "var(--text-on-dark)"
-}
-
-// mergedSchedule combines both directions into one table.
-type mergedSchedule struct {
-	Stops []mergedStop // all columns: dir A stops then dir B stops (shared terminal deduplicated)
-	Trips []mergedTrip // all trips sorted by departure time
-}
-
-type mergedStop struct {
-	Name string
-	ID   string
-}
-
-type mergedTrip struct {
-	Canceled bool
-	Cells    []transit.TripTimepoint // len == len(Stops)
-}
-
-func buildMergedSchedule(schedules []transit.TimepointSchedule) *mergedSchedule {
-	if len(schedules) == 0 {
-		return nil
-	}
-	if len(schedules) == 1 {
-		// Single direction — use stops directly
-		var stops []mergedStop
-		for _, s := range schedules[0].Stops {
-			stops = append(stops, mergedStop{Name: s.StopName, ID: s.StopID})
-		}
-		var trips []mergedTrip
-		for _, t := range schedules[0].Trips {
-			cells := make([]transit.TripTimepoint, len(stops))
-			copy(cells, t.Stops)
-			trips = append(trips, mergedTrip{Canceled: t.Canceled, Cells: cells})
-		}
-		return &mergedSchedule{Stops: stops, Trips: trips}
-	}
-
-	// Two directions: direction A is the column order.
-	// Map direction B stops onto direction A columns (reverse match by stop ID).
-	dirA := schedules[0].Stops
-	dirB := schedules[1].Stops
-
-	// Build column list from direction A
-	var stops []mergedStop
-	stopCol := map[string]int{} // stop ID → column index
-	for i, s := range dirA {
-		stops = append(stops, mergedStop{Name: s.StopName, ID: s.StopID})
-		stopCol[s.StopID] = i
-	}
-
-	// Check for direction B stops not in direction A — append them
-	dirBCol := make([]int, len(dirB)) // maps each dir B stop index → column index
-	for i, s := range dirB {
-		if col, ok := stopCol[s.StopID]; ok {
-			dirBCol[i] = col
-		} else {
-			dirBCol[i] = len(stops)
-			stopCol[s.StopID] = len(stops)
-			stops = append(stops, mergedStop{Name: s.StopName, ID: s.StopID})
-		}
-	}
-
-	totalCols := len(stops)
-	var trips []mergedTrip
-
-	// Direction A trips
-	for _, t := range schedules[0].Trips {
-		cells := make([]transit.TripTimepoint, totalCols)
-		for i, cell := range t.Stops {
-			if i < len(dirA) {
-				cells[i] = cell
-			}
-		}
-		trips = append(trips, mergedTrip{Canceled: t.Canceled, Cells: cells})
-	}
-
-	// Direction B trips mapped onto shared columns
-	for _, t := range schedules[1].Trips {
-		cells := make([]transit.TripTimepoint, totalCols)
-		for i, cell := range t.Stops {
-			if i < len(dirBCol) {
-				cells[dirBCol[i]] = cell
-			}
-		}
-		trips = append(trips, mergedTrip{Canceled: t.Canceled, Cells: cells})
-	}
-
-	// Sort all trips chronologically
-	sort.Slice(trips, func(i, j int) bool {
-		return firstTime(trips[i].Cells) < firstTime(trips[j].Cells)
-	})
-
-	return &mergedSchedule{Stops: stops, Trips: trips}
-}
-
-func firstTime(cells []transit.TripTimepoint) string {
-	for _, c := range cells {
-		if c.ScheduledTime != "" {
-			return c.ScheduledTime
-		}
-	}
-	return "99:99"
 }
 
 type dayInfo struct {
@@ -530,17 +399,6 @@ func tpCellClass(cell transit.TripTimepoint) string {
 	return "route-tp-ontime"
 }
 
-func tpCellTitle(cell transit.TripTimepoint) string {
-	if cell.DelaySec == nil {
-		return "No real-time data"
-	}
-	title := delayLabel(*cell.DelaySec, "arrival")
-	if cell.DepartureDelay != nil && *cell.DepartureDelay < -60 {
-		title += " · LEFT EARLY (" + delayLabel(*cell.DepartureDelay, "departure") + ")"
-	}
-	return title
-}
-
 // actualTime computes the actual arrival time from scheduled time + delay.
 func actualTime(cell transit.TripTimepoint) string {
 	if cell.DelaySec == nil {
@@ -575,111 +433,4 @@ func delayDelta(cell transit.TripTimepoint) string {
 		return fmt.Sprintf("(+%d)", min)
 	}
 	return fmt.Sprintf("(%d)", min)
-}
-
-func delayLabel(d int, kind string) string {
-	if d == 0 {
-		return "On time"
-	}
-	abs := d
-	if abs < 0 {
-		abs = -abs
-	}
-	min := abs / 60
-	sec := abs % 60
-	if d > 0 {
-		if min == 0 {
-			return fmt.Sprintf("%ds late", sec)
-		}
-		return fmt.Sprintf("%dm %ds late", min, sec)
-	}
-	if min == 0 {
-		return fmt.Sprintf("%ds early", sec)
-	}
-	return fmt.Sprintf("%dm %ds early", min, sec)
-}
-
-func formatGTFSTime(t string) string {
-	if len(t) >= 5 {
-		return t[:5]
-	}
-	return t
-}
-
-func cancelledCount(trips []transit.ScheduledTrip) int {
-	n := 0
-	for _, t := range trips {
-		if t.Canceled {
-			n++
-		}
-	}
-	return n
-}
-
-func upcomingCancelCount(trips []transit.ScheduledTrip) int {
-	now := transit.Now()
-	nowMin := now.Hour()*60 + now.Minute()
-	n := 0
-	for _, t := range trips {
-		if !t.Canceled {
-			continue
-		}
-		tripMin := parseTimeMinutes(t.StartTime)
-		if tripMin >= nowMin {
-			n++
-		}
-	}
-	return n
-}
-
-func pastCancelCount(trips []transit.ScheduledTrip) int {
-	now := transit.Now()
-	nowMin := now.Hour()*60 + now.Minute()
-	n := 0
-	for _, t := range trips {
-		if !t.Canceled {
-			continue
-		}
-		tripMin := parseTimeMinutes(t.StartTime)
-		if tripMin < nowMin {
-			n++
-		}
-	}
-	return n
-}
-
-func parseTimeMinutes(t string) int {
-	var h, m int
-	fmt.Sscanf(t, "%d:%d", &h, &m)
-	return h*60 + m
-}
-
-func cancelLabel(n int) string {
-	if n == 1 {
-		return "cancellation"
-	}
-	return "cancellations"
-}
-
-func tripStatus(t transit.ScheduledTrip) string {
-	if t.AvgDelay == nil {
-		return "Scheduled"
-	}
-	delay := *t.AvgDelay
-	abs := float32(math.Abs(float64(delay)))
-	observed := fmt.Sprintf("%d/%d stops", t.StopsObserved, t.StopsTotal)
-	if abs <= 60 {
-		return fmt.Sprintf("On time (%s)", observed)
-	}
-	minutes := int(abs / 60)
-	if delay > 0 {
-		if minutes == 0 {
-			return fmt.Sprintf("%ds late (%s)", int(delay), observed)
-		}
-		return fmt.Sprintf("%dm late (%s)", minutes, observed)
-	}
-	if minutes == 0 {
-		return fmt.Sprintf("%ds early (%s)", int(abs), observed)
-	}
-	return fmt.Sprintf("%dm early (%s)", minutes, observed)
 }

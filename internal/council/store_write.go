@@ -114,6 +114,7 @@ func (s *Store) saveMotion(ctx context.Context, tx pgx.Tx, meetingID string, idx
 	return nil
 }
 
+// MotionSummaryUpdate holds LLM-generated fields to write back.
 type MotionSummaryUpdate struct {
 	ID      int64
 	Summary string
@@ -121,8 +122,7 @@ type MotionSummaryUpdate struct {
 	Model   string
 }
 
-// ListUnsummarized returns motions without LLM summaries, optionally filtered by term or ID.
-
+// UpdateMotionSummary writes LLM-generated summary fields for a motion.
 func (s *Store) UpdateMotionSummary(ctx context.Context, u MotionSummaryUpdate) error {
 	_, err := s.db.Exec(ctx, `
 		UPDATE council_motions
@@ -132,13 +132,10 @@ func (s *Store) UpdateMotionSummary(ctx context.Context, u MotionSummaryUpdate) 
 	return err
 }
 
-// UnsummarizedMeetingMotion is a motion's summary data used to build a meeting-level prompt.
-
+// UpdateMeetingSummary writes an LLM-generated summary for a meeting.
 func (s *Store) UpdateMeetingSummary(ctx context.Context, meetingID, summary, model string) error {
 	_, err := s.db.Exec(ctx, `
 		UPDATE council_meetings SET llm_summary = $2, llm_model = $3 WHERE id = $1`,
 		meetingID, summary, model)
 	return err
 }
-
-// LoadMeetings reads all meetings with their motions for a given term.

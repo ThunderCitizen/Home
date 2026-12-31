@@ -74,7 +74,7 @@ func (w *Worker) RunOnce(ctx context.Context, now time.Time) error {
 	defer conn.Release()
 	// Only one server instance coordinates closing; restart releases the lock.
 	var locked bool
-	if err = conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(23012,0)`).Scan(&locked); err != nil {
+	if err = conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1,0)`, transitarchive.LockCloseWorker).Scan(&locked); err != nil {
 		// Cancellation can race acquisition; never return a potentially locked
 		// session to the pool when the acquisition result is unknown.
 		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -88,7 +88,7 @@ func (w *Worker) RunOnce(ctx context.Context, now time.Time) error {
 	defer func() {
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if _, err := conn.Exec(c, `SELECT pg_advisory_unlock(23012,0)`); err != nil {
+		if _, err := conn.Exec(c, `SELECT pg_advisory_unlock($1,0)`, transitarchive.LockCloseWorker); err != nil {
 			_ = conn.Conn().Close(c)
 		}
 	}()
@@ -107,7 +107,7 @@ func (w *Worker) RunOnce(ctx context.Context, now time.Time) error {
 		if err != nil {
 			continue
 		}
-		if err = w.closeMonth(ctx, conn.Conn(), m); err != nil {
+		if err = w.closeMonth(ctx, conn.Conn(), m, now); err != nil {
 			// A cancelled context must still leave a useful failure record.
 			c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			_, _ = conn.Exec(c, `UPDATE transit.archive_month SET last_error=$2,updated_at=now() WHERE month=$1`, m, err.Error())
@@ -117,7 +117,7 @@ func (w *Worker) RunOnce(ctx context.Context, now time.Time) error {
 	}
 	return nil
 }
-func (w *Worker) closeMonth(ctx context.Context, conn *pgx.Conn, month time.Time) error {
+func (w *Worker) closeMonth(ctx context.Context, conn *pgx.Conn, month, now time.Time) error {
 	if _, err := conn.Exec(ctx, `INSERT INTO transit.archive_month(month,state,metric_version) VALUES($1,'preparing',$2) ON CONFLICT DO NOTHING`, month, chunk.Version); err != nil {
 		return err
 	}
@@ -157,7 +157,7 @@ func (w *Worker) closeMonth(ctx context.Context, conn *pgx.Conn, month time.Time
 		state = "frozen"
 	}
 	if state == "frozen" {
-		if err := w.upload(ctx, conn, month); err != nil {
+		if err := w.upload(ctx, conn, month, now); err != nil {
 			return err
 		}
 		state = "uploaded"
@@ -180,7 +180,7 @@ func transition(ctx context.Context, conn *pgx.Conn, month time.Time, sql string
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(23010,$1)`, month.Year()*12+int(month.Month())); err != nil {
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1,$2)`, transitarchive.LockArchiveMonth, transitarchive.MonthLockKey(month)); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, sql, month); err != nil {
@@ -193,7 +193,7 @@ func (w *Worker) finalizeMonth(ctx context.Context, month time.Time) error {
 	// If archived schedules are missing, fail closed and retain the raw partition.
 	rows, err := w.db.Query(ctx, `SELECT date FROM transit.metric_service s WHERE date >= $1::date AND date < $2::date AND EXISTS(SELECT 1 FROM transit.metric_trip t WHERE t.schedule_id=s.schedule_id AND t.service_id=s.service_id)
  UNION SELECT date FROM transit.stop_delay WHERE date >= $1::date AND date < $2::date
- UNION SELECT to_date(start_date,'YYYYMMDD') FROM transit.cancellation WHERE start_date >= to_char($1::date,'YYYYMMDD') AND start_date < to_char($2::date,'YYYYMMDD')
+ UNION SELECT to_date(start_date,'YYYYMMDD') FROM transit.cancellation WHERE start_date >= to_char($1::date,'YYYYMMDD') AND start_date < to_char($2::date,'YYYYMMDD') AND start_date ~ '^[0-9]{8}$' AND pg_input_is_valid(start_date,'date')
  ORDER BY 1`, month, month.AddDate(0, 1, 0))
 	if err != nil {
 		return err
@@ -224,7 +224,7 @@ func (w *Worker) finalizeMonth(ctx context.Context, month time.Time) error {
 	}
 	return nil
 }
-func (w *Worker) upload(ctx context.Context, conn *pgx.Conn, month time.Time) error {
+func (w *Worker) upload(ctx context.Context, conn *pgx.Conn, month, now time.Time) error {
 	root, err := os.MkdirTemp("", "transit-close-")
 	if err != nil {
 		return err
@@ -250,7 +250,7 @@ func (w *Worker) upload(ctx context.Context, conn *pgx.Conn, month time.Time) er
 		}
 	} else {
 		dir := filepath.Join(root, "raw")
-		m, err := transitarchive.ExportClosed(ctx, conn, dir, month.Format("2006-01"))
+		m, err := transitarchive.ExportClosed(ctx, conn, dir, month.Format("2006-01"), now)
 		if err != nil {
 			return err
 		}
@@ -318,7 +318,15 @@ func (w *Worker) evict(ctx context.Context, conn *pgx.Conn, month time.Time) err
 	if _, err = tx.Exec(ctx, `SET LOCAL lock_timeout='5s'`); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(23010,$1)`, month.Year()*12+int(month.Month())); err != nil {
+	// Lock parent tables in canonical order BEFORE the month advisory lock,
+	// matching live writers' lock order (table lock -> archive_guard advisory
+	// lock) and preventing AB-BA deadlocks.
+	for _, table := range transitarchive.PartitionTables {
+		if _, err = tx.Exec(ctx, "LOCK TABLE "+pgx.Identifier{"transit", table.Name}.Sanitize()+" IN ACCESS EXCLUSIVE MODE"); err != nil {
+			return err
+		}
+	}
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1,$2)`, transitarchive.LockArchiveMonth, transitarchive.MonthLockKey(month)); err != nil {
 		return err
 	}
 	var raw []byte
@@ -372,7 +380,7 @@ func (w *Worker) checkScheduleCoverage(ctx context.Context, month time.Time) err
 	var missing *time.Time
 	err := w.db.QueryRow(ctx, `WITH observed AS (
  SELECT DISTINCT date FROM transit.stop_delay WHERE date >= $1::date AND date < $2::date
- UNION SELECT DISTINCT to_date(start_date,'YYYYMMDD') FROM transit.cancellation WHERE start_date >= to_char($1::date,'YYYYMMDD') AND start_date < to_char($2::date,'YYYYMMDD')
+ UNION SELECT DISTINCT to_date(start_date,'YYYYMMDD') FROM transit.cancellation WHERE start_date >= to_char($1::date,'YYYYMMDD') AND start_date < to_char($2::date,'YYYYMMDD') AND start_date ~ '^[0-9]{8}$' AND pg_input_is_valid(start_date,'date')
  UNION SELECT DISTINCT ((feed_timestamp AT TIME ZONE 'America/Thunder_Bay')-interval '4 hours')::date FROM transit.vehicle_position WHERE feed_timestamp >= $3 AND feed_timestamp < $4 AND trip_id IS NOT NULL
  ) SELECT min(date) FROM observed o WHERE NOT EXISTS(
  SELECT 1 FROM transit.metric_service s JOIN transit.metric_trip t ON t.schedule_id=s.schedule_id AND t.service_id=s.service_id WHERE s.date=o.date

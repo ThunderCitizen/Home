@@ -9,15 +9,6 @@ import (
 	"thundercitizen/templates/components"
 )
 
-func electionWardLayerGroups() []components.MapLayerGroup {
-	return []components.MapLayerGroup{{
-		Label: "Layers",
-		Layers: []components.MapLayer{
-			{Key: "wards", Label: "Wards", Active: true, Icon: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5"/></svg>`},
-		},
-	}}
-}
-
 templ electionSocialIcon(platform string) {
 	switch platform {
 		case "Facebook":
@@ -254,7 +245,7 @@ templ electionWardBrowser(contests []views.ElectionContestView) {
 			</summary>
 			<div class="terminal-map-header election-ward-map-header">
 				<span class="terminal-map-title">Map display</span>
-				@components.MapLayerBar(electionWardLayerGroups())
+				@components.MapLayerBar(wardLayerGroups())
 			</div>
 			@components.LeafletMap(components.MapProps{
 				ID:        "election-ward-map",

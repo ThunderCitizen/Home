@@ -28,15 +28,6 @@ type TripCancellation struct {
 	ScheduleRelationship string
 }
 
-// FeedGap records a detected gap in feed data.
-type FeedGap struct {
-	FeedType                string
-	GapStart                time.Time
-	GapEnd                  time.Time
-	ExpectedIntervalSeconds int
-	ActualGapSeconds        int
-}
-
 // TransitSnapshot is a system-wide aggregate for a 5-minute window.
 type TransitSnapshot struct {
 	CapturedAt       time.Time `json:"CapturedAt"`

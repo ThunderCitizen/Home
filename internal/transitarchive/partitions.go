@@ -21,35 +21,61 @@ var PartitionTables = []PartitionTable{
 	{"metric_passage", "date", false}, {"stop_visit", "service_date", false}, {"stop_visit_duplicate_archive", "service_date", false}, {"cancellation", "start_date", false},
 }
 
+var thunderBayLoc = mustLoadThunderBay()
+
+func mustLoadThunderBay() *time.Location {
+	loc, err := time.LoadLocation("America/Thunder_Bay")
+	if err != nil {
+		panic("transitarchive: load America/Thunder_Bay: " + err.Error())
+	}
+	return loc
+}
+
+// Shared PostgreSQL advisory lock IDs used across transit, transitarchive,
+// transitclosing, and transitprepare.
+const (
+	LockMetricPassage = 23001
+	LockChunkBuild    = 23002
+	LockArchiveMonth  = 23010
+	LockProvision     = 23011
+	LockCloseWorker   = 23012
+	LockOnlinePrepare = 23013
+)
+
+// MonthLockKey returns the advisory lock key for an operating month.
+func MonthLockKey(month time.Time) int {
+	return month.Year()*12 + int(month.Month())
+}
+
+func normalizeMonth(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, thunderBayLoc)
+}
+
 func partitionBounds(table PartitionTable, month time.Time) (string, string) {
-	end := month.AddDate(0, 1, 0)
+	m := normalizeMonth(month)
+	end := m.AddDate(0, 1, 0)
 	if table.Timestamp {
-		loc, _ := time.LoadLocation("America/Thunder_Bay")
 		bound := func(t time.Time) string {
-			return time.Date(t.Year(), t.Month(), 1, 4, 0, 0, 0, loc).Format(time.RFC3339)
+			return time.Date(t.Year(), t.Month(), 1, 4, 0, 0, 0, thunderBayLoc).Format(time.RFC3339)
 		}
-		return bound(month), bound(end)
+		return bound(m), bound(end)
 	}
 	format := "2006-01-02"
 	if table.Key == "start_date" {
 		format = "20060102"
 	}
-	return month.Format(format), end.Format(format)
+	return m.Format(format), end.Format(format)
 }
 
 // EnsurePartitions provisions the current and next operating months. Fallback
 // records are moved atomically into newly created partitions. Closed-month
 // writes are rejected by the archive journal trigger, including on fallbacks.
 func EnsurePartitions(ctx context.Context, conn *pgx.Conn, now time.Time) error {
-	loc, err := time.LoadLocation("America/Thunder_Bay")
-	if err != nil {
-		return err
-	}
-	local := now.In(loc)
+	local := now.In(thunderBayLoc)
 	if local.Hour() < 4 {
 		local = local.AddDate(0, 0, -1)
 	}
-	month := time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, loc)
+	month := time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, thunderBayLoc)
 	return ensureMonthPartitions(ctx, conn, []time.Time{month, month.AddDate(0, 1, 0)})
 }
 
@@ -71,11 +97,12 @@ func ensureMonthPartitions(ctx context.Context, conn *pgx.Conn, months []time.Ti
 	if _, err = tx.Exec(ctx, `SET LOCAL lock_timeout='5s'`); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(23011,0)`); err != nil {
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1,0)`, LockProvision); err != nil {
 		return err
 	}
 	for _, table := range PartitionTables {
 		for _, m := range months {
+			m = normalizeMonth(m)
 			lo, hi := partitionBounds(table, m)
 			name := table.Name + "_p" + m.Format("200601")
 			parent := pgx.Identifier{"transit", table.Name}.Sanitize()

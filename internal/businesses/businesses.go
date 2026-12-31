@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"sort"
-	"sync"
 	"time"
 )
 
@@ -35,6 +34,9 @@ type Business struct {
 	Neighbourhood  string            `json:"neighbourhood,omitempty"`
 	RCIPStatus     string            `json:"rcip_status,omitempty"`
 	LMIA           *LMIASummary      `json:"lmia,omitempty"`
+	Closed         bool              `json:"closed,omitempty"`
+	ClosedNote     string            `json:"closed_note,omitempty"`
+	ClosedURL      string            `json:"closed_url,omitempty"`
 	Sources        []string          `json:"sources"`
 	SourceURLs     map[string]string `json:"source_urls,omitempty"`
 	SourceCount    int               `json:"source_count"`
@@ -84,12 +86,7 @@ var SourceLabels = map[string]string{
 	"curated":             "Community Curated",
 }
 
-var (
-	cacheMu      sync.RWMutex
-	cachedPath   string
-	cachedMtime  int64
-	cachedResult *Summary
-)
+var summaryCache cachedJSON[Summary]
 
 // LastUpdatedAt returns the modification time of the static businesses JSON,
 // or the zero time if the file cannot be stat'd.
@@ -104,37 +101,13 @@ func LastUpdatedAt(path string) time.Time {
 // LoadSummary reads the static businesses JSON and returns cached aggregate counts.
 // Re-reads automatically if the file's modification time changes (helpful in dev).
 func LoadSummary(path string) (*Summary, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, err
-	}
-	mtime := info.ModTime().UnixNano()
-
-	cacheMu.RLock()
-	if cachedResult != nil && cachedPath == path && cachedMtime == mtime {
-		res := cachedResult
-		cacheMu.RUnlock()
-		return res, nil
-	}
-	cacheMu.RUnlock()
-
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var list []Business
-	if err := json.Unmarshal(b, &list); err != nil {
-		return nil, err
-	}
-
-	s := buildSummary(list)
-
-	cacheMu.Lock()
-	cachedPath = path
-	cachedMtime = mtime
-	cachedResult = s
-	cacheMu.Unlock()
-	return s, nil
+	return summaryCache.load(path, func(b []byte) (*Summary, error) {
+		var list []Business
+		if err := json.Unmarshal(b, &list); err != nil {
+			return nil, err
+		}
+		return buildSummary(list), nil
+	})
 }
 
 var biaSources = map[string]bool{

@@ -1,6 +1,7 @@
 package council
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -16,8 +17,8 @@ func CheckPdftotext() error {
 }
 
 // ExtractText runs pdftotext on a PDF and returns the text content.
-func ExtractText(pdfPath string) (string, error) {
-	cmd := exec.Command("pdftotext", "-layout", pdfPath, "-")
+func ExtractText(ctx context.Context, pdfPath string) (string, error) {
+	cmd := exec.CommandContext(ctx, "pdftotext", "-layout", pdfPath, "-")
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("pdftotext %s: %w", pdfPath, err)
@@ -31,9 +32,10 @@ var (
 	rePageHeaderV2 = regexp.MustCompile(`(?i)^\s*PAGE\s+\d+\s+OF\s+\d+`)
 	rePageNum      = regexp.MustCompile(`^\s*\d{1,3}\s*$`)
 	reFormFeed     = regexp.MustCompile(`\f`)
-	reMovedBy      = regexp.MustCompile(`(?i)MOVED\s+BY[:\s]+(.+)`)
-	reSecondedBy   = regexp.MustCompile(`(?i)SECONDED\s+BY[:\s]+(.+)`)
+	reMovedBy      = regexp.MustCompile(`(?im)^\s*MOVED\s+BY[:\s]+(.+)`)
+	reSecondedBy   = regexp.MustCompile(`(?im)^\s*SECONDED\s+BY[:\s]+(.+)`)
 	reInlineVote   = regexp.MustCompile(`^(For|Against|Absent)\s+\((\d+)\):\s*(.*)`)
+	reWhitespace   = regexp.MustCompile(`\s+`)
 )
 
 // ParseMotions extracts all motions from minutes PDF text.
@@ -189,8 +191,8 @@ func findResultInBlock(block string) string {
 		trimmed := strings.TrimSpace(line)
 
 		if !pastHeader {
-			if strings.HasPrefix(trimmed, "MOVED BY") || strings.HasPrefix(trimmed, "Moved By") ||
-				strings.HasPrefix(trimmed, "SECONDED BY") || strings.HasPrefix(trimmed, "Seconded By") {
+			upper := strings.ToUpper(trimmed)
+			if strings.HasPrefix(upper, "MOVED BY") || strings.HasPrefix(upper, "SECONDED BY") {
 				continue
 			}
 			if trimmed == "" {
@@ -218,7 +220,7 @@ func extractFullMotionText(block string) string {
 	startLine := 0
 	for i, line := range lines {
 		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "SECONDED BY") || strings.HasPrefix(trimmed, "Seconded By") {
+		if strings.HasPrefix(strings.ToUpper(trimmed), "SECONDED BY") {
 			startLine = i + 1
 			break
 		}
@@ -507,9 +509,10 @@ func parseYeaNayTable(section string) *VoteRecord {
 
 		leftPart := ""
 		rightPart := ""
-		if len(line) > nayCol {
-			leftPart = strings.TrimSpace(line[:nayCol])
-			rightPart = strings.TrimSpace(line[nayCol:])
+		runes := []rune(line)
+		if len(runes) > nayCol {
+			leftPart = strings.TrimSpace(string(runes[:nayCol]))
+			rightPart = strings.TrimSpace(string(runes[nayCol:]))
 		} else {
 			leadingSpaces := len(line) - len(strings.TrimLeft(line, " \t"))
 			if leadingSpaces > midpoint {
@@ -739,5 +742,5 @@ var knownNames = map[string]string{
 
 // collapseWhitespace replaces runs of whitespace with single spaces.
 func collapseWhitespace(s string) string {
-	return regexp.MustCompile(`\s+`).ReplaceAllString(s, " ")
+	return reWhitespace.ReplaceAllString(s, " ")
 }

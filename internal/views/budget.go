@@ -289,18 +289,11 @@ func NewBudgetViewModel(year int, ctx context.Context, ledger *budget.Ledger) (B
 		if summary.TotalExpenditure > 0 {
 			pct = int(t.Total / summary.TotalExpenditure * 100)
 		}
-		bar := 4
-		if maxAmount > 0 {
-			bar = int(t.Total / maxAmount * 100)
-			if bar < 4 {
-				bar = 4
-			}
-		}
 		items = append(items, BudgetItemView{
 			Name:        t.Name,
 			AmountLabel: fmt.Sprintf("$%.1fM", amountM),
 			PctLabel:    fmt.Sprintf("%d%%", pct),
-			BarWidth:    fmt.Sprintf("%d", bar),
+			BarWidth:    barWidthPct(t.Total, maxAmount),
 			Color:       t.Color,
 		})
 	}
@@ -429,20 +422,13 @@ func NewCapitalBudgetView(ctx context.Context, ledger *budget.Ledger) (CapitalBu
 			}
 		}
 		for _, f := range p.Funding {
-			width := 4
-			if maxFunding > 0 {
-				width = int(f.Amount / maxFunding * 100)
-				if width < 4 {
-					width = 4
-				}
-			}
 			card.Funding = append(card.Funding, CapitalFundingView{
 				Kind:        f.Kind,
 				Label:       fundingKindLabel(f.Kind),
 				Source:      f.Source,
 				Amount:      f.Amount,
 				AmountLabel: capitalProjectAmountLabel(f.Amount),
-				BarWidth:    fmt.Sprintf("%d", width),
+				BarWidth:    barWidthPct(f.Amount, maxFunding),
 			})
 		}
 		if len(p.Approvals) > 0 {
@@ -595,13 +581,6 @@ func capitalFundingTotals(year int, totals []capitalFundingTotal, grand float64)
 
 	labels := make([]CapitalFundingTotalView, 0, len(totals))
 	for _, t := range totals {
-		width := 4
-		if maxTotal > 0 {
-			width = int(t.Amount / maxTotal * 100)
-			if width < 4 {
-				width = 4
-			}
-		}
 		share := 0.0
 		if grand > 0 {
 			share = t.Amount / grand * 100
@@ -614,7 +593,7 @@ func capitalFundingTotals(year int, totals []capitalFundingTotal, grand float64)
 			AmountLabel: dollarsToMillionsLabelWithZero(t.Amount),
 			ShareLabel:  fmt.Sprintf("%.0f%%", share),
 			SharePct:    share,
-			BarWidth:    fmt.Sprintf("%d", width),
+			BarWidth:    barWidthPct(t.Amount, maxTotal),
 		})
 	}
 	return labels
@@ -687,13 +666,6 @@ func capitalProjectAmountLabel(dollars float64) string {
 		return fmt.Sprintf("$%.0fK", thousands)
 	}
 	return dollarsToMillionsLabel(dollars)
-}
-
-func pctLabel(part, total float64) string {
-	if total <= 0 || part <= 0 {
-		return ""
-	}
-	return fmt.Sprintf("%.1f%%", part/total*100)
 }
 
 func pctOfTotalLabel(part, total float64) string {

@@ -27,7 +27,7 @@
   position: relative;
   @extend %term-scanlines;
   box-shadow: var(--hero-screen-glow);
-  color: #4ade80;
+  color: var(--hero-fg);
 
   @media (max-width: 600px) {
     flex-direction: column;
@@ -269,7 +269,7 @@
               0 0 14px color-mix(in srgb, var(--accent) 35%, transparent);
 
   .hc-pct-label {
-    color: var(--accent);
+    color: var(--heading);
     font-weight: var(--weight-bold);
   }
 
@@ -407,11 +407,6 @@
 // ==========================================================================
 // /DATA — PACKS + TRUST STORE
 // ==========================================================================
-
-.badge-status-ok     { @extend %badge-base; @include badge-light-hue(#047857); }
-.badge-status-info   { @extend %badge-base; @include badge-light-hue(#1d4ed8); }
-.badge-status-error  { @extend %badge-base; @include badge-light-hue(#b91c1c); }
-.badge-status-muted  { @extend %badge-base; @include badge-light-hue(#586e75); }
 
 .data-status {
   display: grid;
@@ -613,7 +608,7 @@
   line-height: 1.35;
   color: var(--pico-color);
   background: color-mix(in srgb, var(--surface-dark) 92%, transparent);
-  border-top: 1px solid var(--thunder-300);
+  border-top: 1px solid var(--thunder-200);
   border-radius: 0 0 var(--radius-md) var(--radius-md);
   backdrop-filter: blur(4px);
   transform: translateY(100%);
@@ -722,7 +717,7 @@
   letter-spacing: 0.06em;
   color: var(--term-fg-dim);
   padding-left: 4px;
-  border-left: 1px solid var(--thunder-300);
+  border-left: 1px solid var(--thunder-200);
   line-height: 18px;
   pointer-events: none;
 }
@@ -828,11 +823,6 @@
 .badge.pack-kind-global {
   @extend %badge-base;
 }
-
-.badge.pack-kind-council { @include badge-light-hue(#1d4ed8); }
-.badge.pack-kind-budget  { @include badge-light-hue(#b45309); }
-.badge.pack-kind-transit { @include badge-light-hue(#047857); }
-.badge.pack-kind-global  { @include badge-light-hue(#586e75); }
 
 @keyframes data-pack-flash {
   0%   { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 80%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); }

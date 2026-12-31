@@ -108,17 +108,17 @@ func columnSQL(cols []Column) string {
 // Export creates a new directory; incomplete exports never contain a manifest.
 // Every table is read from one repeatable-read snapshot, including references.
 func Export(ctx context.Context, conn *pgx.Conn, dir, month string, grace time.Duration) (*Manifest, error) {
-	return export(ctx, conn, dir, month, grace, false)
+	return export(ctx, conn, dir, month, time.Now(), grace, false)
 }
 
 // ExportClosed exports exactly the owned operating-month raw partitions. The
 // caller must freeze that month before invoking it; unlike evidence snapshots,
 // it includes no padded observations from adjacent operating months.
-func ExportClosed(ctx context.Context, conn *pgx.Conn, dir, month string) (*Manifest, error) {
-	return export(ctx, conn, dir, month, 0, true)
+func ExportClosed(ctx context.Context, conn *pgx.Conn, dir, month string, now time.Time) (*Manifest, error) {
+	return export(ctx, conn, dir, month, now, 0, true)
 }
-func export(ctx context.Context, conn *pgx.Conn, dir, month string, grace time.Duration, closed bool) (*Manifest, error) {
-	start, end, err := Bounds(month, time.Now(), grace)
+func export(ctx context.Context, conn *pgx.Conn, dir, month string, now time.Time, grace time.Duration, closed bool) (*Manifest, error) {
+	start, end, err := Bounds(month, now, grace)
 	if err != nil {
 		return nil, err
 	}

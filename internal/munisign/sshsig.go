@@ -1,6 +1,7 @@
 package munisign
 
 import (
+	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/binary"
 	"encoding/pem"
@@ -20,13 +21,6 @@ type sshSig struct {
 	Namespace string
 	HashAlg   string // "sha256" or "sha512"
 	Signature *ssh.Signature
-}
-
-// sshSigWire maps to the binary layout for ssh.Unmarshal.
-type sshSigWire struct {
-	Magic     [6]byte `ssh:"fixed"`
-	Version   uint32
-	PublicKey []byte `ssh:"rest_is_not_used"` // parsed manually below
 }
 
 // parseSSHSig decodes a PEM-armored SSHSIG blob (as produced by
@@ -102,9 +96,12 @@ func parseSSHSigBinary(data []byte) (*sshSig, error) {
 	}
 
 	// signature blob (SSH wire format: string type + string blob)
-	sigBytes, _, err := parseSSHString(rest)
+	sigBytes, rest, err := parseSSHString(rest)
 	if err != nil {
 		return nil, fmt.Errorf("munisign: signature: %w", err)
+	}
+	if len(rest) != 0 {
+		return nil, fmt.Errorf("munisign: unexpected %d trailing bytes after signature", len(rest))
 	}
 	sig, err := parseSSHSignature(sigBytes)
 	if err != nil {
@@ -129,21 +126,19 @@ func parseSSHSigBinary(data []byte) (*sshSig, error) {
 //	string    hash_algorithm
 //	string    H(message)
 //
-// The message is our Merkle root hex string. H() is SHA-512 (the default
-// hash algorithm ssh-keygen uses for SSHSIG).
-func signedData(namespace, hashAlg string, message []byte) []byte {
+// The message is our Merkle root hex string. Supports "sha512" (the
+// ssh-keygen default) and "sha256" per OpenSSH PROTOCOL.sshsig.
+func signedData(namespace, hashAlg string, message []byte) ([]byte, error) {
 	var h []byte
 	switch hashAlg {
 	case "sha512":
 		sum := sha512.Sum512(message)
 		h = sum[:]
 	case "sha256":
-		// Unlikely for SSHSIG but handle for completeness.
-		sum := sha512.Sum512(message) // SSHSIG always uses sha512 for H(message)
+		sum := sha256.Sum256(message)
 		h = sum[:]
 	default:
-		sum := sha512.Sum512(message)
-		h = sum[:]
+		return nil, fmt.Errorf("munisign: unsupported hash algorithm %q", hashAlg)
 	}
 
 	var buf []byte
@@ -152,7 +147,7 @@ func signedData(namespace, hashAlg string, message []byte) []byte {
 	buf = appendSSHString(buf, nil) // reserved
 	buf = appendSSHString(buf, []byte(hashAlg))
 	buf = appendSSHString(buf, h)
-	return buf
+	return buf, nil
 }
 
 // parseSSHString reads a uint32-length-prefixed byte string.

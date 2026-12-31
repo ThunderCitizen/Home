@@ -209,7 +209,7 @@ func StopPredictionsFromFeed(ctx context.Context, db *pgxpool.Pool, feed *gtfsrt
 // expectedRoutesAtStop returns distinct (route_id, headsign) pairs with
 // scheduled service at stopID on the given date.
 func expectedRoutesAtStop(ctx context.Context, db *pgxpool.Pool, stopID string, now time.Time) ([]ExpectedRoute, error) {
-	date := now.In(TZ).Format("2006-01-02")
+	date := serviceDateAt(now).Format("2006-01-02")
 	rows, err := db.Query(ctx, `
 		SELECT route_id, headsign, color, text_color
 		FROM (
@@ -259,13 +259,4 @@ func loadRouteDisplayInfo(ctx context.Context, db *pgxpool.Pool) (map[string]rou
 		info[r.RouteID] = routeDisplay{shortName: r.ShortName, color: r.Color, headsign: r.LongName}
 	}
 	return info, nil
-}
-
-func formatHM(seconds int) string {
-	h := seconds / 3600
-	m := (seconds % 3600) / 60
-	if h >= 24 {
-		h -= 24
-	}
-	return fmt.Sprintf("%d:%02d", h, m)
 }

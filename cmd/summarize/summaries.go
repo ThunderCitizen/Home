@@ -7,15 +7,19 @@ import (
 	"os"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"thundercitizen/internal/config"
+	"thundercitizen/internal/council"
+	"thundercitizen/internal/database"
 )
 
 const summaryFile = "static/councillors/summaries.json"
 
-// SummaryRecord holds the LLM-generated data for one motion, keyed by meeting+agenda.
-type SummaryRecord struct {
+type summaryExportWithMeta struct {
+	ExportedAt string                         `json:"exported_at"`
+	Motions    []motionSummaryRecord          `json:"motions"`
+	Meetings   []meetingSummaryRecordWithDate `json:"meetings"`
+}
+
+type motionSummaryRecord struct {
 	MeetingID   string `json:"meeting_id"`
 	MeetingDate string `json:"meeting_date"`
 	AgendaItem  string `json:"agenda_item"`
@@ -25,34 +29,30 @@ type SummaryRecord struct {
 	MediaURL    string `json:"media_url"`
 }
 
-// MeetingSummaryRecord holds the LLM summary for a meeting.
-type MeetingSummaryRecord struct {
+type meetingSummaryRecordWithDate struct {
 	MeetingID  string `json:"meeting_id"`
 	Date       string `json:"date"`
 	LLMSummary string `json:"llm_summary"`
 	LLMModel   string `json:"llm_model"`
 }
 
-// SummaryExport is the top-level structure of the summaries flat file.
-type SummaryExport struct {
-	ExportedAt string                 `json:"exported_at"`
-	Motions    []SummaryRecord        `json:"motions"`
-	Meetings   []MeetingSummaryRecord `json:"meetings"`
+func resolveDBURL(dbURL string) string {
+	if dbURL != "" {
+		return dbURL
+	}
+	return database.DefaultURL()
 }
 
-func exportSummaries() error {
-	dbURL := config.Secret("DATABASE_URL", "postgres://localhost:5432/thundercitizen?sslmode=disable")
-
+func exportSummaries(dbURL string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
-	pool, err := pgxpool.New(ctx, dbURL)
+	pool, err := database.Connect(ctx, resolveDBURL(dbURL))
 	if err != nil {
 		return fmt.Errorf("connecting to database: %w", err)
 	}
 	defer pool.Close()
 
-	// Export motion summaries
 	rows, err := pool.Query(ctx, `
 		SELECT mo.meeting_id, m.date::text, mo.agenda_item,
 		       COALESCE(mo.llm_summary, ''), COALESCE(mo.llm_label, ''),
@@ -66,17 +66,19 @@ func exportSummaries() error {
 	}
 	defer rows.Close()
 
-	var motions []SummaryRecord
+	var motions []motionSummaryRecord
 	for rows.Next() {
-		var r SummaryRecord
+		var r motionSummaryRecord
 		if err := rows.Scan(&r.MeetingID, &r.MeetingDate, &r.AgendaItem,
 			&r.LLMSummary, &r.LLMLabel, &r.LLMModel, &r.MediaURL); err != nil {
 			return fmt.Errorf("scanning motion: %w", err)
 		}
 		motions = append(motions, r)
 	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterating motions: %w", err)
+	}
 
-	// Export meeting summaries
 	mRows, err := pool.Query(ctx, `
 		SELECT id, date::text, COALESCE(llm_summary, ''), COALESCE(llm_model, '')
 		FROM council_meetings
@@ -87,16 +89,19 @@ func exportSummaries() error {
 	}
 	defer mRows.Close()
 
-	var meetings []MeetingSummaryRecord
+	var meetings []meetingSummaryRecordWithDate
 	for mRows.Next() {
-		var r MeetingSummaryRecord
+		var r meetingSummaryRecordWithDate
 		if err := mRows.Scan(&r.MeetingID, &r.Date, &r.LLMSummary, &r.LLMModel); err != nil {
 			return fmt.Errorf("scanning meeting: %w", err)
 		}
 		meetings = append(meetings, r)
 	}
+	if err := mRows.Err(); err != nil {
+		return fmt.Errorf("iterating meetings: %w", err)
+	}
 
-	export := SummaryExport{
+	export := summaryExportWithMeta{
 		ExportedAt: time.Now().UTC().Format(time.RFC3339),
 		Motions:    motions,
 		Meetings:   meetings,
@@ -116,63 +121,15 @@ func exportSummaries() error {
 	return nil
 }
 
-func importSummaries() error {
-	dbURL := config.Secret("DATABASE_URL", "postgres://localhost:5432/thundercitizen?sslmode=disable")
-
+func importSummaries(dbURL string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
-	pool, err := pgxpool.New(ctx, dbURL)
+	pool, err := database.Connect(ctx, resolveDBURL(dbURL))
 	if err != nil {
 		return fmt.Errorf("connecting to database: %w", err)
 	}
 	defer pool.Close()
 
-	data, err := os.ReadFile(summaryFile)
-	if err != nil {
-		return fmt.Errorf("reading %s: %w", summaryFile, err)
-	}
-
-	var export SummaryExport
-	if err := json.Unmarshal(data, &export); err != nil {
-		return fmt.Errorf("parsing %s: %w", summaryFile, err)
-	}
-
-	// Import motion summaries — match by meeting_id + agenda_item
-	motionUpdated := 0
-	for _, r := range export.Motions {
-		tag, err := pool.Exec(ctx, `
-			UPDATE council_motions
-			SET llm_summary = $1, llm_label = $2, llm_model = $3,
-			    media_url = NULLIF($4, '')
-			WHERE meeting_id = $5 AND agenda_item = $6
-			  AND llm_summary = ''`,
-			r.LLMSummary, r.LLMLabel, r.LLMModel,
-			r.MediaURL,
-			r.MeetingID, r.AgendaItem)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "  warning: motion %s/%s: %v\n", r.MeetingID, r.AgendaItem, err)
-			continue
-		}
-		motionUpdated += int(tag.RowsAffected())
-	}
-
-	// Import meeting summaries
-	meetingUpdated := 0
-	for _, r := range export.Meetings {
-		tag, err := pool.Exec(ctx, `
-			UPDATE council_meetings
-			SET llm_summary = $1, llm_model = $2
-			WHERE id = $3 AND llm_summary = ''`,
-			r.LLMSummary, r.LLMModel, r.MeetingID)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "  warning: meeting %s: %v\n", r.MeetingID, err)
-			continue
-		}
-		meetingUpdated += int(tag.RowsAffected())
-	}
-
-	fmt.Printf("Imported %d/%d motion summaries, %d/%d meeting summaries from %s\n",
-		motionUpdated, len(export.Motions), meetingUpdated, len(export.Meetings), summaryFile)
-	return nil
+	return council.ImportSummariesFromFile(ctx, pool, summaryFile)
 }

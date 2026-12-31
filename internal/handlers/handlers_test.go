@@ -20,14 +20,15 @@ import (
 )
 
 type stubCouncilStore struct {
-	listMeetingSummaries   func(ctx context.Context, f council.MeetingFilter) ([]council.MeetingSummary, int, error)
-	councillorVoteStatsAll func(ctx context.Context, term string) (map[string]council.CouncillorVoteStats, error)
-	voteMatrix             func(ctx context.Context, term string) ([]council.VoteMatrixMotion, []council.VoteMatrixRecord, error)
-	motionStats            func(ctx context.Context, term string) (int, int, int, error)
-	searchMotions          func(ctx context.Context, f council.MotionFilter) ([]council.MotionRow, int, error)
-	getMeetingByID         func(ctx context.Context, id string) (*council.MeetingDetail, error)
-	getMeetingBySlug       func(ctx context.Context, slug string) (*council.MeetingDetail, error)
-	loadVoteRecords        func(ctx context.Context, motionID int64) (*council.VoteRecord, error)
+	listMeetingSummaries     func(ctx context.Context, f council.MeetingFilter) ([]council.MeetingSummary, int, error)
+	councillorVoteStatsAll   func(ctx context.Context, term string) (map[string]council.CouncillorVoteStats, error)
+	voteMatrix               func(ctx context.Context, term string) ([]council.VoteMatrixMotion, []council.VoteMatrixRecord, error)
+	motionStats              func(ctx context.Context, term string) (int, int, int, error)
+	searchMotions            func(ctx context.Context, f council.MotionFilter) ([]council.MotionRow, int, error)
+	getMeetingByID           func(ctx context.Context, id string) (*council.MeetingDetail, error)
+	getMeetingBySlug         func(ctx context.Context, slug string) (*council.MeetingDetail, error)
+	loadVoteRecords          func(ctx context.Context, motionID int64) (*council.VoteRecord, error)
+	loadVoteRecordsByMeeting func(ctx context.Context, meetingID string) (map[int64]*council.VoteRecord, error)
 }
 
 func (s stubCouncilStore) ListMeetingSummaries(ctx context.Context, f council.MeetingFilter) ([]council.MeetingSummary, int, error) {
@@ -62,7 +63,10 @@ func (s stubCouncilStore) GetMeetingBySlug(ctx context.Context, slug string) (*c
 func (s stubCouncilStore) LoadVoteRecords(ctx context.Context, motionID int64) (*council.VoteRecord, error) {
 	return s.loadVoteRecords(ctx, motionID)
 }
-func (s stubCouncilStore) MeetingIDsByDates(ctx context.Context, dates []string) (map[string]string, error) {
+func (s stubCouncilStore) LoadVoteRecordsByMeeting(ctx context.Context, meetingID string) (map[int64]*council.VoteRecord, error) {
+	if s.loadVoteRecordsByMeeting != nil {
+		return s.loadVoteRecordsByMeeting(ctx, meetingID)
+	}
 	return nil, nil
 }
 func (s stubCouncilStore) LastScrapedAt(ctx context.Context) (time.Time, error) {
@@ -217,7 +221,7 @@ func TestCouncilMeetingReturnsUnavailableWhenVoteRecordsFail(t *testing.T) {
 					},
 				}, nil
 			},
-			loadVoteRecords: func(context.Context, int64) (*council.VoteRecord, error) {
+			loadVoteRecordsByMeeting: func(context.Context, string) (map[int64]*council.VoteRecord, error) {
 				return nil, errors.New("vote records failed")
 			},
 		}

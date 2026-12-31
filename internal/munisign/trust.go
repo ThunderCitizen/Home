@@ -1,10 +1,12 @@
 package munisign
 
 import (
+	"cmp"
 	"embed"
 	"fmt"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 
 	"golang.org/x/crypto/ssh"
@@ -120,39 +122,17 @@ func (t *Trust) match(fp string) (TrustedKey, error) {
 // a single expected public key. The signer must be approved and not
 // revoked. Returns a Verification with the matched trust entry.
 func VerifyFSWithTrust(fsys fs.FS, t *Trust) (*Verification, error) {
-	sigData, err := fs.ReadFile(fsys, ManifestFile)
-	if err != nil {
-		return nil, fmt.Errorf("munisign: reading %s: %w", ManifestFile, err)
+	if t == nil {
+		return nil, fmt.Errorf("munisign: trust store is nil")
 	}
-	sig, err := parseSSHSig(sigData)
-	if err != nil {
-		return nil, fmt.Errorf("munisign: parsing %s: %w", ManifestFile, err)
-	}
-	if sig.Namespace != Namespace {
-		return nil, fmt.Errorf("munisign: namespace %q, want %q", sig.Namespace, Namespace)
-	}
-
-	fp := ssh.FingerprintSHA256(sig.PublicKey)
-	trusted, err := t.match(fp)
-	if err != nil {
-		return nil, err
-	}
-
-	rootHash, err := HashFS(fsys, map[string]bool{ManifestFile: true})
-	if err != nil {
-		return nil, fmt.Errorf("munisign: hashing files: %w", err)
-	}
-	blob := signedData(sig.Namespace, sig.HashAlg, []byte(rootHash))
-
-	if err := trusted.Key.Verify(blob, sig.Signature); err != nil {
-		return nil, fmt.Errorf("munisign: signature verification failed: %w", err)
-	}
-
-	return &Verification{
-		MerkleRoot:        rootHash,
-		SignerKey:         sig.PublicKey.Type(),
-		SignerFingerprint: fp,
-	}, nil
+	return verifyFS(fsys, func(embedded ssh.PublicKey) (ssh.PublicKey, string, error) {
+		fp := ssh.FingerprintSHA256(embedded)
+		trusted, err := t.match(fp)
+		if err != nil {
+			return nil, "", err
+		}
+		return trusted.Key, fp, nil
+	})
 }
 
 // Summary returns sorted slices of approved and revoked keys suitable
@@ -167,19 +147,12 @@ func (t *Trust) Summary() (approved []TrustedKey, revoked []TrustedKey) {
 	for _, k := range t.Revoked {
 		revoked = append(revoked, k)
 	}
-	sortByFilename(approved)
-	sortByFilename(revoked)
+	byFilename := func(a, b TrustedKey) int { return cmp.Compare(a.Filename, b.Filename) }
+	slices.SortFunc(approved, byFilename)
+	slices.SortFunc(revoked, byFilename)
 	return
 }
 
 // compile-time check that embed.FS satisfies fs.FS (helps the
 // readKeys signature read cleanly).
 var _ fs.FS = embed.FS{}
-
-func sortByFilename(ks []TrustedKey) {
-	for i := 1; i < len(ks); i++ {
-		for j := i; j > 0 && ks[j-1].Filename > ks[j].Filename; j-- {
-			ks[j-1], ks[j] = ks[j], ks[j-1]
-		}
-	}
-}

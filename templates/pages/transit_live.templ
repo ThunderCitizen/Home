@@ -101,11 +101,28 @@ func hasRoute(ids []string, id string) bool {
 	return false
 }
 
-func ftCellClass(active bool, kind string) string {
-	if active {
-		return "route-pill-ft " + kind
+func upcomingCancellationCount(trips map[string][]transit.CancelledTrip) int {
+	n := 0
+	for _, tt := range trips {
+		for _, t := range tt {
+			if t.Upcoming {
+				n++
+			}
+		}
 	}
-	return "route-pill-ft"
+	return n
+}
+
+func pastCancellationCount(trips map[string][]transit.CancelledTrip) int {
+	n := 0
+	for _, tt := range trips {
+		for _, t := range tt {
+			if !t.Upcoming {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 func feedNoticeText(lastLive int64) string {
@@ -220,10 +237,11 @@ templ TransitLive(vm transit.LiveViewModel) {
 			</div>
 			@templ.JSONScript("route-meta", vm.RouteMeta)
 			@components.LeafletMap(components.MapProps{
-				ID:        "transit-map",
-				AriaLabel: "Live map showing Thunder Bay bus positions. Bus locations update every 10 seconds.",
-				Class:     "transit-map-wrap",
-				Scripts:   []string{"/static/transit/route-meta.js", "/static/transit/transit-map.js"},
+				ID:            "transit-map",
+				AriaLabel:     "Live map showing Thunder Bay bus positions. Bus locations update every 10 seconds.",
+				Class:         "transit-map-wrap",
+				Scripts:       []string{"/static/transit/route-meta.js", "/static/transit/transit-map.js"},
+				NeedDecorator: true,
 			}) {
 				<div id="trip-planner" class="trip-planner trip-planner-overlay">
 					<button type="button" id="trip-planner-close" class="trip-planner-tab" aria-label="Close route finder">

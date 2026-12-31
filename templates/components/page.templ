@@ -23,22 +23,9 @@ templ PageHeader(props PageHeaderProps) {
 	</header>
 }
 
-// HeroProps defines properties for a hero section
+// HeroProps defines properties for a hero section (used by HomeViewModel).
 type HeroProps struct {
 	Title    string
 	Lead     string
 	Subtitle string
-}
-
-// Hero renders a hero section with title, lead, and optional subtitle
-templ Hero(props HeroProps) {
-	<header class="hero">
-		<h1>{ props.Title }</h1>
-		if props.Lead != "" {
-			<p class="lead">{ props.Lead }</p>
-		}
-		if props.Subtitle != "" {
-			<p>{ props.Subtitle }</p>
-		}
-	</header>
 }

@@ -87,6 +87,8 @@ type Itinerary struct {
 	Legs              []Leg    `json:"legs"`
 	Cancelled         bool     `json:"cancelled,omitempty"`           // uses a cancelled trip
 	CancelledSavedMin int      `json:"cancelled_saved_min,omitempty"` // minutes faster vs best available
+	depSec            int
+	arrSec            int
 }
 
 // Leg is one segment — walking or riding transit.
@@ -103,7 +105,11 @@ type Leg struct {
 	DurationMin int     `json:"duration_min"`
 	DistanceM   float64 `json:"distance_m,omitempty"`
 	NumStops    int     `json:"stops,omitempty"`
-	Hint        string  `json:"hint,omitempty"` // contextual tip for the user
+	routeKey    string
+	tripID      string
+	depSec      int
+	arrSec      int
+	Hint        string `json:"hint,omitempty"` // contextual tip for the user
 }
 
 // LegStop is a location in a leg.
@@ -232,9 +238,18 @@ type TimetableCache struct {
 	repo *Repo
 }
 
-// NewTimetableCache creates a new cache.
+// NewTimetableCache creates a new cache that invalidates on GTFS reloads.
 func NewTimetableCache(repo *Repo) *TimetableCache {
-	return &TimetableCache{repo: repo}
+	c := &TimetableCache{repo: repo}
+	ch := SubscribeGTFSReloaded()
+	go func() {
+		for range ch {
+			c.mu.Lock()
+			c.tt = nil
+			c.mu.Unlock()
+		}
+	}()
+	return c
 }
 
 // Get returns the timetable for the given date, building it if needed.
@@ -277,36 +292,6 @@ type raptorLabel struct {
 type stopDist struct {
 	stopID string
 	distM  float64
-}
-
-// nearbyStopsPerRoute returns the closest stop for each route within maxM,
-// ensuring every nearby route has at least one boarding/alighting point.
-func nearbyStopsPerRoute(tt *Timetable, pt LatLng, maxM float64) []stopDist {
-	// Find all stops within range
-	all := nearbyStopsInMemory(tt, pt, maxM)
-
-	// For each route, keep only the closest stop
-	bestPerRoute := make(map[string]stopDist) // routeID → closest stop
-	for _, sd := range all {
-		routes := tt.StopRoutes[sd.stopID]
-		for _, routeID := range routes {
-			if prev, ok := bestPerRoute[routeID]; !ok || sd.distM < prev.distM {
-				bestPerRoute[routeID] = sd
-			}
-		}
-	}
-
-	// Deduplicate stops (one stop may serve multiple routes)
-	seen := make(map[string]bool)
-	var result []stopDist
-	for _, sd := range bestPerRoute {
-		if !seen[sd.stopID] {
-			seen[sd.stopID] = true
-			result = append(result, sd)
-		}
-	}
-	sort.Slice(result, func(i, j int) bool { return result[i].distM < result[j].distM })
-	return result
 }
 
 // baseRouteID extracts the original route ID from a route key ("13|headsign" → "13").
@@ -429,8 +414,14 @@ func Plan(tt *Timetable, origin, dest LatLng, fromStop, toStop string, departSec
 		}
 	}
 
-	// Foot-path transfers from initial origin stops (paper Step 3 for round 0)
+	// Foot-path transfers from initial origin stops (paper Step 3 for round 0).
+	// Snapshot marked keys so iteration order is deterministic and we don't
+	// cascade through transfers added during the same loop.
+	initialMarked := make([]string, 0, len(marked))
 	for stopID := range marked {
+		initialMarked = append(initialMarked, stopID)
+	}
+	for _, stopID := range initialMarked {
 		arr := tauPrev[stopID]
 		for _, tr := range tt.Transfers[stopID] {
 			walkArr := arr + tr.WalkSec
@@ -470,7 +461,8 @@ func Plan(tt *Timetable, origin, dest LatLng, fromStop, toStop string, departSec
 				if len(trips) == 0 {
 					continue
 				}
-				idx, ok := trips[0].stopIdx[stopID]
+				repTrip := longestTrip(trips)
+				idx, ok := repTrip.stopIdx[stopID]
 				if !ok {
 					continue
 				}
@@ -483,7 +475,7 @@ func Plan(tt *Timetable, origin, dest LatLng, fromStop, toStop string, departSec
 		// Step 2: Traverse each route
 		for _, rb := range routeSet {
 			trips := tt.RouteTrips[rb.routeKey]
-			repTrip := trips[0]
+			repTrip := longestTrip(trips)
 
 			var currentTrip *RaptorTrip
 			var boardStop string
@@ -713,8 +705,12 @@ func findNextDepartures(tt *Timetable, itin *Itinerary, count int) []string {
 		return nil
 	}
 
-	// Parse the departure time
-	depSec := parseHMS(firstLeg.Departure + ":00")
+	// Use raw departure seconds when available so post-midnight trips (>= 86400s)
+	// don't wrap to "00:xx" and match morning departures.
+	depSec := firstLeg.depSec
+	if depSec <= 0 {
+		depSec = parseHMS(firstLeg.Departure + ":00")
+	}
 	if depSec < 0 {
 		return nil
 	}
@@ -806,6 +802,10 @@ func reconstructPath(tt *Timetable, labels []map[string]*raptorLabel, origin, de
 				Arrival:     fmtTime(arr),
 				DurationMin: (arr - dep + 59) / 60,
 				NumStops:    alightIdx - boardIdx,
+				routeKey:    lbl.routeID,
+				tripID:      lbl.tripID,
+				depSec:      dep,
+				arrSec:      arr,
 			})
 			currentStop = lbl.boardStop
 			currentRound--
@@ -873,10 +873,13 @@ func reconstructPath(tt *Timetable, labels []map[string]*raptorLabel, origin, de
 	for _, l := range legs {
 		totalSec += l.DurationMin * 60
 	}
-	// More precise: use last transit leg's arrival + final walk
+	// More precise: use last transit leg's raw arrival seconds + final walk
 	for i := len(legs) - 1; i >= 0; i-- {
 		if legs[i].Type == "transit" && legs[i].Arrival != "" {
-			arrSec := parseHMS(legs[i].Arrival + ":00")
+			arrSec := legs[i].arrSec
+			if arrSec <= 0 {
+				arrSec = parseHMS(legs[i].Arrival + ":00")
+			}
 			finalWalkSec := 0
 			for j := i + 1; j < len(legs); j++ {
 				finalWalkSec += legs[j].DurationMin * 60
@@ -903,7 +906,11 @@ func reconstructPath(tt *Timetable, labels []map[string]*raptorLabel, origin, de
 		if l.Type == "walk" {
 			walkBefore += l.DurationMin * 60
 		} else if l.Type == "transit" && l.Departure != "" {
-			leaveSec := parseHMS(l.Departure+":00") - walkBefore
+			depSec := l.depSec
+			if depSec <= 0 {
+				depSec = parseHMS(l.Departure + ":00")
+			}
+			leaveSec := depSec - walkBefore
 			leaveBy = fmtTime(leaveSec)
 			break
 		}
@@ -916,7 +923,21 @@ func reconstructPath(tt *Timetable, labels []map[string]*raptorLabel, origin, de
 		Transfers:   transfers,
 		LeaveBy:     leaveBy,
 		Legs:        legs,
+		depSec:      departSec,
+		arrSec:      totalSec,
 	}
+}
+
+// longestTrip returns the trip in trips with the most stops so short-turn
+// early-morning trips don't hide stops served by full-length runs.
+func longestTrip(trips []*RaptorTrip) *RaptorTrip {
+	best := trips[0]
+	for _, t := range trips[1:] {
+		if len(t.Stops) > len(best.Stops) {
+			best = t
+		}
+	}
+	return best
 }
 
 // mergeWalkLegs collapses consecutive walk legs into a single leg.
@@ -961,14 +982,19 @@ func addStayOnHint(tt *Timetable, legs []Leg, dest LatLng) {
 		return // already at destination
 	}
 
-	// Find the trip to scan remaining stops
-	trip := findTrip(tt, leg.RouteID, "")
-	// We need the actual trip — search by route and matching board/alight stops
-	for _, t := range tt.RouteTrips[leg.RouteID] {
-		if _, ok := t.stopIdx[leg.From.StopID]; ok {
-			if _, ok2 := t.stopIdx[leg.To.StopID]; ok2 {
-				trip = t
-				break
+	// Look up the exact boarded trip using routeKey + tripID.
+	routeKey := leg.routeKey
+	if routeKey == "" {
+		routeKey = leg.RouteID + "|" + leg.Headsign
+	}
+	trip := findTrip(tt, routeKey, leg.tripID)
+	if trip == nil {
+		for _, t := range tt.RouteTrips[routeKey] {
+			if _, ok := t.stopIdx[leg.From.StopID]; ok {
+				if _, ok2 := t.stopIdx[leg.To.StopID]; ok2 {
+					trip = t
+					break
+				}
 			}
 		}
 	}

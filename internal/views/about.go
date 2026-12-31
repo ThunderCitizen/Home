@@ -95,7 +95,7 @@ func NewAboutViewModel(now time.Time, feeds []transit.FeedStats, lastMinutesChec
 
 	return AboutViewModel{
 		Freshness: FreshnessReport{
-			GeneratedAt: now.Local().Format("Jan 2, 2006 3:04 PM"),
+			GeneratedAt: now.In(transit.TZ).Format("Jan 2, 2006 3:04 PM"),
 			Rows:        rows,
 		},
 	}
@@ -116,21 +116,11 @@ func freshnessRow(label, detail, expected string, last time.Time, now time.Time)
 		Detail:   detail,
 		Expected: expected,
 		Age:      humanAge(now.Sub(last)) + " ago",
-		When:     last.Local().Format("Jan 2, 2006 3:04 PM"),
+		When:     last.In(transit.TZ).Format("Jan 2, 2006 3:04 PM"),
 	}
 }
 
-func humanInterval(d time.Duration) string {
-	if d < time.Minute {
-		return fmt.Sprintf("%ds", int(d.Seconds()))
-	}
-	if d < time.Hour {
-		return fmt.Sprintf("%dm", int(d.Minutes()))
-	}
-	return fmt.Sprintf("%dh", int(d.Hours()))
-}
-
-func humanAge(d time.Duration) string {
+func humanDuration(d time.Duration, withDays bool) string {
 	if d < 0 {
 		d = 0
 	}
@@ -140,8 +130,11 @@ func humanAge(d time.Duration) string {
 	if d < time.Hour {
 		return fmt.Sprintf("%dm", int(d.Minutes()))
 	}
-	if d < 24*time.Hour {
-		return fmt.Sprintf("%dh", int(d.Hours()))
+	if withDays && d >= 24*time.Hour {
+		return fmt.Sprintf("%dd", int(d.Hours()/24))
 	}
-	return fmt.Sprintf("%dd", int(d.Hours()/24))
+	return fmt.Sprintf("%dh", int(d.Hours()))
 }
+
+func humanInterval(d time.Duration) string { return humanDuration(d, false) }
+func humanAge(d time.Duration) string      { return humanDuration(d, true) }

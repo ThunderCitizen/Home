@@ -61,42 +61,6 @@ func (r *Repo) AllStops(ctx context.Context) ([]Stop, error) {
 	return stops, rows.Err()
 }
 
-// RouteTimepoint is an official schedule-adherence stop for a route direction.
-type RouteTimepoint struct {
-	RouteID  string `json:"route_id"`
-	Headsign string `json:"headsign"`
-	StopID   string `json:"stop_id"`
-	StopName string `json:"stop_name"`
-	Sequence int    `json:"sequence"`
-}
-
-// RouteTimepoints returns the official time point stops for a route, ordered by direction and sequence.
-func (r *Repo) RouteTimepoints(ctx context.Context, routeID string) ([]RouteTimepoint, error) {
-	rows, err := r.db.Query(ctx, `
-		SELECT rp.route_id, rp.headsign, rps.stop_id,
-		       COALESCE(s.name, rps.stop_id) AS stop_name, rps.sequence
-		FROM transit.route_pattern rp
-		JOIN transit.route_pattern_stop rps USING (pattern_id)
-		JOIN transit.stop s ON s.stop_id = rps.stop_id
-		WHERE rp.route_id = $1 AND rps.is_timepoint = true
-		ORDER BY rp.headsign, rps.sequence
-	`, routeID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var tps []RouteTimepoint
-	for rows.Next() {
-		var tp RouteTimepoint
-		if err := rows.Scan(&tp.RouteID, &tp.Headsign, &tp.StopID, &tp.StopName, &tp.Sequence); err != nil {
-			return nil, err
-		}
-		tps = append(tps, tp)
-	}
-	return tps, rows.Err()
-}
-
 // TimepointStops returns unique stop/route memberships with matching colors.
 // Both arrays use route order so routes sharing a color retain separate entries.
 func (r *Repo) TimepointStops(ctx context.Context) ([]MapTimepointStop, error) {
@@ -341,8 +305,9 @@ type VehicleDistance struct {
 	FeedTimestamp time.Time `json:"feed_timestamp"`
 }
 
-// VehicleDistanceToStop returns the distance in meters from the latest position
-// of a vehicle to a stop, using PostGIS geography distance.
+// VehicleDistanceToStop returns the distance in meters from the latest recent
+// position of a vehicle to a stop, using PostGIS geography distance. Bounded
+// to 15 minutes so offline/invalid IDs cannot scan full partition history.
 func (r *Repo) VehicleDistanceToStop(ctx context.Context, vehicleID, stopID string) (*VehicleDistance, error) {
 	var vd VehicleDistance
 	err := r.db.QueryRow(ctx, `
@@ -353,6 +318,7 @@ func (r *Repo) VehicleDistanceToStop(ctx context.Context, vehicleID, stopID stri
 		FROM transit.vehicle_position evp
 		JOIN transit.stop s ON s.stop_id = $2
 		WHERE evp.vehicle_id = $1
+		  AND evp.feed_timestamp >= NOW() - INTERVAL '15 minutes'
 		  AND evp.geog IS NOT NULL
 		  AND s.geog IS NOT NULL
 		ORDER BY evp.feed_timestamp DESC
@@ -367,16 +333,20 @@ func (r *Repo) VehicleDistanceToStop(ctx context.Context, vehicleID, stopID stri
 
 // --- Alerts ---
 
-// CurrentAlerts returns alerts from the most recent feed poll that are
-// active right now per their GTFS-RT active_period. A missing
-// active_start / active_end means "unbounded on that side" — an alert
-// with neither bound is treated as always active.
+// CurrentAlerts returns alerts from the most recent poll (within the last 15
+// minutes) that are active right now per their GTFS-RT active_period. Bounding
+// the lookback ensures cleared alerts expire once the feed stops reporting them
+// and lets Postgres prune older alert partitions.
 func (r *Repo) CurrentAlerts(ctx context.Context) ([]ActiveAlert, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT alert_id, cause, effect, header, description,
 		       severity_level, affected_routes, affected_stops
 		FROM transit.alert
-		WHERE feed_timestamp = (SELECT MAX(feed_timestamp) FROM transit.alert)
+		WHERE feed_timestamp >= NOW() - INTERVAL '15 minutes'
+		  AND feed_timestamp = (
+		      SELECT MAX(feed_timestamp) FROM transit.alert
+		      WHERE feed_timestamp >= NOW() - INTERVAL '15 minutes'
+		  )
 		  AND (active_start IS NULL OR active_start <= NOW())
 		  AND (active_end   IS NULL OR active_end   >  NOW())
 		ORDER BY alert_id`)
@@ -435,11 +405,12 @@ func (r *Repo) DayPercentiles(ctx context.Context) ([]DelayPercentileBucket, err
 			PERCENTILE_CONT(0.999) WITHIN GROUP (ORDER BY COALESCE(departure_delay, arrival_delay))::FLOAT AS p999,
 			COUNT(*)::INT AS count
 		FROM transit.stop_delay
-		WHERE last_updated >= NOW() - INTERVAL '24 hours' AND last_updated <= NOW()
+		WHERE date >= ($1::date - 2)
+		  AND last_updated >= NOW() - INTERVAL '24 hours' AND last_updated <= NOW()
           AND COALESCE(departure_delay, arrival_delay) IS NOT NULL
 		GROUP BY bucket_time
 		HAVING COUNT(*) >= 5
-		ORDER BY bucket_time`)
+		ORDER BY bucket_time`, ServiceDate())
 	if err != nil {
 		return nil, err
 	}
@@ -489,7 +460,8 @@ const daySnapshotsQuery = `
 				COUNT(CASE WHEN COALESCE(departure_delay, arrival_delay) > 300 THEN 1 END) AS late,
 				COUNT(CASE WHEN COALESCE(departure_delay, arrival_delay) < -60 THEN 1 END) AS early
 			FROM transit.stop_delay
-			WHERE last_updated >= NOW() - INTERVAL '24 hours' AND last_updated <= NOW()
+			WHERE date >= ($1::date - 2)
+			  AND last_updated >= NOW() - INTERVAL '24 hours' AND last_updated <= NOW()
 			GROUP BY 1
 		),
 		alert_stats AS (
@@ -507,7 +479,8 @@ const daySnapshotsQuery = `
 			FROM (
 				SELECT date_trunc('minute', feed_timestamp) - (EXTRACT(MINUTE FROM feed_timestamp)::INT % 5) * INTERVAL '1 minute' AS bucket, trip_id, start_date
 				FROM transit.cancellation
-				WHERE feed_timestamp >= NOW() - INTERVAL '24 hours' AND feed_timestamp <= NOW()
+				WHERE start_date >= to_char($1::date - 2, 'YYYYMMDD')
+				  AND feed_timestamp >= NOW() - INTERVAL '24 hours' AND feed_timestamp <= NOW()
 				GROUP BY 1, trip_id, start_date
 			) seen
 			GROUP BY bucket
@@ -535,7 +508,7 @@ const daySnapshotsQuery = `
 
 // DaySnapshots derives 5-minute system snapshots from raw events for the last 24 hours.
 func (r *Repo) DaySnapshots(ctx context.Context) ([]TransitSnapshot, error) {
-	rows, err := r.db.Query(ctx, daySnapshotsQuery)
+	rows, err := r.db.Query(ctx, daySnapshotsQuery, ServiceDate())
 	if err != nil {
 		return nil, err
 	}
@@ -566,14 +539,16 @@ func (r *Repo) WeekSummary(ctx context.Context) ([]DaySummary, error) {
 				COUNT(CASE WHEN COALESCE(departure_delay, arrival_delay) BETWEEN -60 AND 300 THEN 1 END) AS on_time,
 				AVG(COALESCE(departure_delay, arrival_delay))::REAL AS avg_delay
 			FROM transit.stop_delay
-			WHERE last_updated >= NOW() - INTERVAL '7 days' AND last_updated <= NOW()
+			WHERE date >= ($1::date - 8)
+			  AND last_updated >= NOW() - INTERVAL '7 days' AND last_updated <= NOW()
 			GROUP BY (last_updated AT TIME ZONE 'America/Thunder_Bay')::date
 		),
 		cancel_days AS (
 			SELECT (feed_timestamp AT TIME ZONE 'America/Thunder_Bay')::date AS day,
 				COUNT(DISTINCT (trip_id, start_date)) FILTER(WHERE trip_id IS NOT NULL) AS cancellations
 			FROM transit.cancellation
-			WHERE feed_timestamp >= NOW() - INTERVAL '7 days' AND feed_timestamp <= NOW()
+			WHERE start_date >= to_char($1::date - 8, 'YYYYMMDD')
+			  AND feed_timestamp >= NOW() - INTERVAL '7 days' AND feed_timestamp <= NOW()
 			GROUP BY (feed_timestamp AT TIME ZONE 'America/Thunder_Bay')::date
 		)
 		SELECT d.day,
@@ -584,7 +559,7 @@ func (r *Repo) WeekSummary(ctx context.Context) ([]DaySummary, error) {
 		FROM delay_days d
 		LEFT JOIN cancel_days c ON c.day = d.day
 		WHERE d.measurements > 0
-		ORDER BY d.day`)
+		ORDER BY d.day`, ServiceDate())
 	if err != nil {
 		return nil, err
 	}
@@ -655,11 +630,21 @@ func (r *Repo) SetGTFSVersion(ctx context.Context, hash string) error {
 
 // --- Trip Planner ---
 
-// CurrentCancelledTripIDs returns trip IDs from the most recent cancellation feed.
-func (r *Repo) CurrentCancelledTripIDs(ctx context.Context) (map[string]bool, error) {
+// CurrentCancelledTripIDs returns trip IDs cancelled for serviceDate from the
+// most recent feed poll within the last 10 minutes. Bounding both start_date
+// and recency prevents yesterday's cancellations from excluding today's trips
+// when the live feed clears to zero.
+func (r *Repo) CurrentCancelledTripIDs(ctx context.Context, serviceDate time.Time) (map[string]bool, error) {
+	svcDate := serviceDate.Format("20060102")
 	rows, err := r.db.Query(ctx, `
 		SELECT trip_id FROM transit.cancellation
-		WHERE feed_timestamp = (SELECT MAX(feed_timestamp) FROM transit.cancellation)`)
+		WHERE start_date = $1
+		  AND feed_timestamp >= NOW() - INTERVAL '10 minutes'
+		  AND feed_timestamp = (
+		      SELECT MAX(feed_timestamp) FROM transit.cancellation
+		      WHERE start_date = $1
+		        AND feed_timestamp >= NOW() - INTERVAL '10 minutes'
+		  )`, svcDate)
 	if err != nil {
 		return nil, err
 	}
@@ -727,72 +712,6 @@ func (r *Repo) FleetSize(ctx context.Context) (int, error) {
 	return count, err
 }
 
-// VehicleStats holds operational data for a single bus from the DB.
-type VehicleStats struct {
-	VehicleID  string
-	FirstSeen  time.Time
-	LastSeen   time.Time
-	DaysActive int
-	TripCount  int
-	TopRoutes  []string // most frequently assigned routes (up to 3)
-}
-
-// AllVehicleStats returns operational stats for every known vehicle.
-func (r *Repo) AllVehicleStats(ctx context.Context) ([]VehicleStats, error) {
-	rows, err := r.db.Query(ctx, `
-		SELECT v.vehicle_id, v.first_seen, v.last_seen,
-			COUNT(DISTINCT va.date) AS days_active,
-			COUNT(*) AS trip_count
-		FROM transit.vehicle v
-		LEFT JOIN transit.vehicle_assignment va ON va.vehicle_id = v.vehicle_id
-		GROUP BY v.vehicle_id, v.first_seen, v.last_seen
-		ORDER BY v.vehicle_id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var stats []VehicleStats
-	for rows.Next() {
-		var s VehicleStats
-		if err := rows.Scan(&s.VehicleID, &s.FirstSeen, &s.LastSeen, &s.DaysActive, &s.TripCount); err != nil {
-			return nil, err
-		}
-		stats = append(stats, s)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	// Fetch top routes per vehicle
-	routeRows, err := r.db.Query(ctx, `
-		SELECT vehicle_id, route_id, COUNT(*) AS cnt
-		FROM transit.vehicle_assignment
-		GROUP BY vehicle_id, route_id
-		ORDER BY vehicle_id, cnt DESC`)
-	if err != nil {
-		return stats, nil // degrade gracefully
-	}
-	defer routeRows.Close()
-
-	routeMap := make(map[string][]string)
-	for routeRows.Next() {
-		var vid, rid string
-		var cnt int
-		if err := routeRows.Scan(&vid, &rid, &cnt); err != nil {
-			continue
-		}
-		if len(routeMap[vid]) < 3 {
-			routeMap[vid] = append(routeMap[vid], rid)
-		}
-	}
-	for i := range stats {
-		stats[i].TopRoutes = routeMap[stats[i].VehicleID]
-	}
-
-	return stats, nil
-}
-
 // --- Data Range ---
 
 // --- Stop Analytics ---
@@ -814,6 +733,7 @@ type StopAnalyticsRow struct {
 // Their latest visit must also be in that window, so one aggregate provides
 // counts, route lists, and last-serviced timestamps without per-stop lookups.
 func (r *Repo) StopAnalytics(ctx context.Context, days int) ([]StopAnalyticsRow, error) {
+	sinceDate := ServiceDate().AddDate(0, 0, -days)
 	rows, err := r.db.Query(ctx, `
 		WITH visit_headways AS (
 			SELECT
@@ -821,11 +741,11 @@ func (r *Repo) StopAnalytics(ctx context.Context, days int) ([]StopAnalyticsRow,
 				sv.route_id,
 				sv.observed_at,
 				LAG(sv.observed_at) OVER (
-					PARTITION BY sv.stop_id, sv.route_id, (sv.observed_at AT TIME ZONE 'America/Thunder_Bay')::date
+					PARTITION BY sv.stop_id, sv.route_id, sv.service_date
 					ORDER BY sv.observed_at
 				) AS prev_observed
 			FROM transit.stop_visit sv
-			WHERE sv.observed_at >= CURRENT_DATE - $1::int
+			WHERE sv.service_date >= $1::date
 			  AND EXISTS (
 				SELECT 1
 				FROM transit.route_pattern rp
@@ -858,7 +778,7 @@ func (r *Repo) StopAnalytics(ctx context.Context, days int) ([]StopAnalyticsRow,
 				MAX(observed_at) AS last_serviced,
 				COUNT(DISTINCT route_id) AS route_count,
 				ARRAY_AGG(DISTINCT route_id ORDER BY route_id) AS route_list
-			FROM transit.stop_visit WHERE observed_at >= CURRENT_DATE - $1::int
+			FROM transit.stop_visit WHERE service_date >= $1::date
 			GROUP BY stop_id
 		) rc ON rc.stop_id = s.stop_id
 		LEFT JOIN (
@@ -869,7 +789,7 @@ func (r *Repo) StopAnalytics(ctx context.Context, days int) ([]StopAnalyticsRow,
 		) h ON h.stop_id = s.stop_id
 		WHERE s.latitude IS NOT NULL AND s.longitude IS NOT NULL
 		ORDER BY rc.visit_count DESC
-	`, days)
+	`, sinceDate)
 	if err != nil {
 		return nil, err
 	}
@@ -887,12 +807,12 @@ func (r *Repo) StopAnalytics(ctx context.Context, days int) ([]StopAnalyticsRow,
 	return results, rows.Err()
 }
 
-// StopLastServed returns the most recent visit time for each stop today.
+// StopLastServed returns the most recent visit time for each stop on the current service day.
 func (r *Repo) StopLastServed(ctx context.Context) (map[string]time.Time, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT stop_id, MAX(observed_at) AS last_served
 		FROM transit.stop_visit
-		WHERE observed_at >= $1::date AND observed_at < ($1::date + 1)
+		WHERE service_date = $1::date
 		GROUP BY stop_id`, ServiceDate())
 	if err != nil {
 		return nil, err

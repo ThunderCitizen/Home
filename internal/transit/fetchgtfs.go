@@ -21,29 +21,37 @@ func DiscoverGTFSSources(_ context.Context) ([]fetch.Source, error) {
 	}, nil
 }
 
+// downloadGTFS fetches the raw GTFS static ZIP bytes honoring ctx cancellation.
+func downloadGTFS(ctx context.Context) ([]byte, error) {
+	client := &http.Client{Timeout: 60 * time.Second}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, gtfsURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("building request: %w", err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("downloading GTFS: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d from %s", resp.StatusCode, gtfsURL)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("reading response: %w", err)
+	}
+	return body, nil
+}
+
 // FetchGTFS downloads the GTFS zip from gtfsURL and extracts it into
 // static/transit/gtfs/. The running server's GTFSRefresher will pick up
 // the new files on its next 4-hour reload tick (or immediately if the
 // operator restarts the server).
 func FetchGTFS(ctx context.Context) error {
 	fmt.Printf("Downloading %s...\n", gtfsURL)
-	client := &http.Client{Timeout: 60 * time.Second}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, gtfsURL, nil)
+	body, err := downloadGTFS(ctx)
 	if err != nil {
-		return fmt.Errorf("building request: %w", err)
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return fmt.Errorf("downloading GTFS: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("HTTP %d from %s", resp.StatusCode, gtfsURL)
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return fmt.Errorf("reading response: %w", err)
+		return err
 	}
 	fmt.Printf("Downloaded %d bytes\n", len(body))
 

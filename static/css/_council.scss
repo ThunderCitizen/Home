@@ -241,6 +241,41 @@
   letter-spacing: 0.04em;
 }
 
+.minutes-portal-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--status-warn);
+  background: color-mix(in srgb, var(--status-warn) 8%, var(--pico-card-background-color));
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--thunder-700);
+}
+
+.minutes-portal-notice-icon {
+  color: var(--status-warn);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.minutes-portal-notice-body {
+  margin: 0;
+
+  strong {
+    color: var(--status-warn);
+    font-weight: var(--weight-semi);
+  }
+
+  a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
 .ai-summary-banner {
   margin: 0 0 1.75rem;
   padding: 0;
@@ -302,9 +337,7 @@
 .meeting-row-btn {
   @extend %badge-base;
   @extend %badge-action;
-  @include badge-light-hue(#1a6ca8);
-  --badge-fill: #1a6ca8;
-  --badge-text: #fffdf7;
+  @include badge-light-hue(#60a5fa);
   padding: 0.1rem 0.65rem;
   text-decoration: none;
 
@@ -432,69 +465,7 @@
   }
 }
 
-// Radio-group filter bar sitting at the bottom of the meeting header.
-// Each pill wraps a hidden <input type="radio">; :checked drives the active
-// state. Container toggles [data-filter] on change, and per-filter CSS rules
-// below hide non-matching motion rows + section headings.
-.motion-filter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-
-  legend { display: none; }
-}
-
-// Phosphor pill treatment. Inactive pills use a flat neutral surface
-// (no transparency, no color) so they recede; :has(input:checked) flips
-// them to the saturated phosphor badge treatment with a per-category hue.
-.motion-filter-pill {
-  @extend %badge-base;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.6rem;
-  cursor: pointer;
-  user-select: none;
-  transition: transform 0.1s;
-
-  // Inactive: solid surface, muted text, visible border. Overrides %badge-base
-  // so the default pill doesn't try to render a hue-tinted CRT fill.
-  --badge-fill:        var(--pico-card-background-color);
-  --badge-text:        var(--thunder-500);
-  --badge-border:      var(--thunder-300);
-  --badge-scanline:    transparent;
-  --badge-text-shadow: none;
-  --badge-glow-filter: none;
-
-  input[type="radio"] {
-    position: absolute;
-    opacity: 0;
-    pointer-events: none;
-    width: 0; height: 0;
-  }
-
-  &:hover { --badge-text: var(--thunder-800); --badge-border: var(--accent); }
-
-  &:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-  // Active: same phosphor pill system as .badge — light-hue for light mode,
-  // dark-hue for dark mode (applied via badge-dark-overrides in style.scss).
-  &--all:has(input:checked)        { @include badge-light-hue(#4ade80); }
-  &--carried:has(input:checked)    { @include badge-light-hue(#4ade80); }
-  &--defeated:has(input:checked)   { @include badge-light-hue(#f87171); }
-  &--recorded:has(input:checked)   { @include badge-light-hue(#86efac); }
-  &--procedural:has(input:checked) { @include badge-light-hue(#d4a574); }
-}
-
-.motion-filter-count {
-  font-variant-numeric: tabular-nums;
-  opacity: 0.8;
-}
-
-// Filter visibility rules.
+// Filter visibility rules (used by motion.templ stat filters).
 #motion-filter-target {
   &[data-filter="carried"] {
     .meeting-row:not([data-result="CARRIED"]) { display: none; }
@@ -732,7 +703,7 @@
   font-size: var(--text-base);
 
   a, .pagination-disabled { white-space: nowrap; }
-  .pagination-disabled { color: var(--thunder-300); cursor: default; }
+  .pagination-disabled { color: var(--thunder-400); cursor: default; }
 }
 
 .pagination {
@@ -853,7 +824,7 @@
 
   .vote-roster-row--for     & { border-color: var(--status-ok); }
   .vote-roster-row--against & { border-color: var(--status-error); }
-  .vote-roster-row--absent  & { border-color: var(--thunder-300); filter: grayscale(0.5); }
+  .vote-roster-row--absent  & { border-color: var(--thunder-200); filter: grayscale(0.5); }
 }
 
 .vote-roster-avatar--initials {
@@ -975,12 +946,6 @@
   [data-ward="Neebing"]       .councillor-ward-badge { @include badge-dark-hue(#c084fc); }
   [data-ward="Northwood"]     .councillor-ward-badge { @include badge-dark-hue(#22d3ee); }
   [data-ward="Red River"]     .councillor-ward-badge { @include badge-dark-hue(#f472b6); }
-  // Motion filter pills (active state only; inactive uses neutral --thunder-* vars)
-  .motion-filter-pill--all:has(input:checked)        { @include badge-dark-hue(#4ade80); }
-  .motion-filter-pill--carried:has(input:checked)    { @include badge-dark-hue(#4ade80); }
-  .motion-filter-pill--defeated:has(input:checked)   { @include badge-dark-hue(#f87171); }
-  .motion-filter-pill--recorded:has(input:checked)   { @include badge-dark-hue(#86efac); }
-  .motion-filter-pill--procedural:has(input:checked) { @include badge-dark-hue(#d4a574); }
   .recent-meeting-status        { @include badge-dark-hue(#9ca3af); }
   .meeting-row-btn              { @include badge-dark-hue(#60a5fa); }
   .meeting-row-btn-external     { @include badge-dark-hue(#60a5fa); }

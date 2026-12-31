@@ -8,7 +8,12 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"time"
 )
+
+const maxIndexBytes = 2 << 20 // 2 MiB
+
+var indexHTTPClient = &http.Client{Timeout: 30 * time.Second}
 
 // SchemaVersion is the BOD/bundle format version this server understands.
 // Bump this when the BOD columns, plugin contract, or bundle layout change
@@ -43,7 +48,7 @@ func FetchIndex(ctx context.Context, indexURL string) (*Index, error) {
 	if err != nil {
 		return nil, fmt.Errorf("muni: index request: %w", err)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := indexHTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("muni: index fetch: %w", err)
 	}
@@ -53,9 +58,12 @@ func FetchIndex(ctx context.Context, indexURL string) (*Index, error) {
 		return nil, fmt.Errorf("muni: index HTTP %d from %s", resp.StatusCode, indexURL)
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxIndexBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("muni: index read: %w", err)
+	}
+	if len(body) > maxIndexBytes {
+		return nil, fmt.Errorf("muni: index exceeds %d bytes", maxIndexBytes)
 	}
 
 	var idx Index

@@ -50,6 +50,12 @@
         clearTimeout(pollTimer);
         pollTimer = null;
       }
+      if (pollAbort) {
+        pollAbort.abort();
+        pollAbort = null;
+      }
+      pollToken++;
+      inFlight = false;
       poll();
     });
   });
@@ -72,6 +78,8 @@
   let consecutiveErrors = 0;
   let inFlight = false;
   let pollTimer = null;
+  let pollAbort = null;
+  let pollToken = 0;
   let hasRendered = false;
 
 function pad2(n) {
@@ -109,15 +117,7 @@ function pad2(n) {
   setInterval(tickClock, 1000);
   tickClock();
 
-  function escapeHTML(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-      return (
-        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[
-          c
-        ] || c
-      );
-    });
-  }
+  var escapeHTML = window.escapeHtml;
 
   function statusKind(p) {
     const s = (p.status || "").toLowerCase();
@@ -149,13 +149,12 @@ function pad2(n) {
     }
   }
 
-  // Server formats predicted as "3:04 PM" (12h with suffix). If that ever
-  // changes to 24h we transparently convert. Never re-derive AM/PM from a
+  // Server formats predicted/scheduled as "3:04 PM" (12h with suffix). If that
+  // ever changes to 24h we transparently convert. Never re-derive AM/PM from a
   // 12-hour number — that's how we shipped 1:40 PM as 1:40 AM.
-  function clockTime(p) {
-    const raw = p && p.predicted;
-    if (!raw) return "";
-    const s = String(raw).trim();
+  function formatClockTime(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
     if (/\b(AM|PM|am|pm)\b/.test(s)) return s.toUpperCase();
     const m = /^(\d{1,2}):(\d{2})/.exec(s);
     if (!m) return s;
@@ -166,6 +165,10 @@ function pad2(n) {
     h = h % 12;
     if (h === 0) h = 12;
     return h + ":" + mm + " " + ampm;
+  }
+
+  function clockTime(p) {
+    return formatClockTime(p && p.predicted);
   }
 
   function etaMin(p) {
@@ -195,36 +198,11 @@ function pad2(n) {
     if (!p) return { time: "", sched: "" };
     const t = clockTime(p);
     if (!t) return { time: "", sched: "" };
-    const sched = p && p.scheduled ? scheduledClockTime(p.scheduled) : "";
+    const sched = p && p.scheduled ? formatClockTime(p.scheduled) : "";
     if (statusKind(p) === "late" && sched && sched !== t) {
       return { time: t, sched: sched };
     }
     return { time: t, sched: "" };
-  }
-
-  // Footer "Then" line: "29 min · 2:44 PM" or empty when no second item.
-  function thenLine(p) {
-    if (!p) return "";
-    const min = etaMin(p);
-    const t = clockTime(p);
-    if (min && t) return min + " · " + t;
-    return min || t;
-  }
-
-  // 12h converter for the scheduled string (same shape as predicted).
-  function scheduledClockTime(raw) {
-    const s = String(raw || "").trim();
-    if (!s) return "";
-    if (/\b(AM|PM|am|pm)\b/.test(s)) return s.toUpperCase();
-    const m = /^(\d{1,2}):(\d{2})/.exec(s);
-    if (!m) return s;
-    let h = parseInt(m[1], 10);
-    const mm = m[2];
-    if (isNaN(h)) return s;
-    const ampm = h >= 12 ? "PM" : "AM";
-    h = h % 12;
-    if (h === 0) h = 12;
-    return h + ":" + mm + " " + ampm;
   }
 
   // groupByRoute folds the flat prediction list into one row per
@@ -334,7 +312,7 @@ function pad2(n) {
     const head = g.route;
     const color =
       ROUTE_COLORS[head.route_id] || head.route_color || "var(--accent)";
-    const text = ROUTE_TEXT[head.route_id] || head.route_text_color || "#0a100a";
+    const text = ROUTE_TEXT[head.route_id] || head.route_text_color || ThemeColors().termBg;
     const status = statusPresentation(head);
     const upcoming = g.items.slice(0, 3);
     const isCancelled = status.kind === "cancelled";
@@ -459,7 +437,7 @@ function pad2(n) {
     );
   }
 
-  function render(predictions, feedTS, expectedRoutes) {
+  function render(predictions, feedTS) {
     if (!rowsEl) return;
     groups = (predictions && predictions.length) ? groupByRoute(predictions) : [];
 
@@ -478,13 +456,18 @@ function pad2(n) {
     if (document.hidden) return; // resumed by visibilitychange
     if (inFlight) return;
     inFlight = true;
+    const myToken = ++pollToken;
+    if (typeof AbortController !== "undefined") {
+      pollAbort = new AbortController();
+    }
     const url = "/api/transit/stop/" + encodeURIComponent(stopID) + "/predictions";
-    fetch(url, { credentials: "same-origin", cache: "no-store" })
+    fetch(url, { credentials: "same-origin", cache: "no-store", signal: pollAbort ? pollAbort.signal : undefined })
       .then(function (resp) {
         if (!resp.ok) throw new Error("HTTP " + resp.status);
         return resp.json();
       })
       .then(function (data) {
+        if (myToken !== pollToken) return;
         consecutiveErrors = 0;
         lastFetchOK = Date.now();
         const feedTS = data && data.updated_at ? Date.parse(data.updated_at) : null;
@@ -492,11 +475,11 @@ function pad2(n) {
         render(
           data && data.predictions ? data.predictions : [],
           lastFeedAt,
-          data && data.expected_routes ? data.expected_routes : [],
         );
         scheduleNext(STEADY_MS);
       })
-      .catch(function () {
+      .catch(function (err) {
+        if (myToken !== pollToken || (err && err.name === "AbortError")) return;
         consecutiveErrors++;
         if (!hasRendered && consecutiveErrors >= 2 && rowsEl) {
           rowsEl.innerHTML =
@@ -512,7 +495,10 @@ function pad2(n) {
         scheduleNext(delay);
       })
       .then(function () {
-        inFlight = false;
+        if (myToken === pollToken) {
+          inFlight = false;
+          pollAbort = null;
+        }
       });
   }
 

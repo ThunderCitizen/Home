@@ -35,7 +35,6 @@ static/councillors/votes_*.json
 static/transit/gtfs/
 
 .playwright-cli
-/perftest
 
 # Runtime data — extracted artifacts, downloaded bundles, never code.
 # Anchored to project root so it doesn't shadow internal/data/ (Go package).

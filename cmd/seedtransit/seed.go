@@ -22,20 +22,17 @@ import (
 	metricschunk "thundercitizen/internal/transit/chunk"
 )
 
-// band mirrors internal/transit.Band — duplicated locally so this dev tool
-// doesn't import the transit package. The three windows must match the
-// canonical Bands list exactly. Together they stack into one layer.
 type band struct {
 	Name      string
 	StartHour int
 	EndHour   int
 }
 
-// the three bands stacked into one layer, served in this order.
+// Band windows matching internal/transit/chunk.Bands order.
 var bands = []band{
-	{"morning", 6, 12},
-	{"midday", 12, 18},
-	{"evening", 18, 24},
+	{metricschunk.Bands[0], 6, 12},
+	{metricschunk.Bands[1], 12, 18},
+	{metricschunk.Bands[2], 18, 24},
 }
 
 // fallbackRoutes is the brewery — 20 beer styles inserted when

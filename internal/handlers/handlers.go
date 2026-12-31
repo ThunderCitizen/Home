@@ -58,7 +58,7 @@ type councilStore interface {
 	GetMeetingByID(ctx context.Context, id string) (*council.MeetingDetail, error)
 	GetMeetingBySlug(ctx context.Context, slug string) (*council.MeetingDetail, error)
 	LoadVoteRecords(ctx context.Context, motionID int64) (*council.VoteRecord, error)
-	MeetingIDsByDates(ctx context.Context, dates []string) (map[string]string, error)
+	LoadVoteRecordsByMeeting(ctx context.Context, meetingID string) (map[int64]*council.VoteRecord, error)
 	LastScrapedAt(ctx context.Context) (time.Time, error)
 }
 
@@ -81,7 +81,10 @@ func renderPage(w http.ResponseWriter, r *http.Request, partial, full templ.Comp
 	if w.Header().Get("Cache-Control") == "" {
 		w.Header().Set("Cache-Control", cache.Page)
 	}
-	if r.Header.Get("HX-Request") == "true" {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Add("Vary", "HX-Request")
+	w.Header().Add("Vary", "HX-History-Restore-Request")
+	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-History-Restore-Request") != "true" {
 		w.Header().Set("HX-Push-Url", r.URL.String())
 		partial.Render(r.Context(), w)
 		return
@@ -91,18 +94,20 @@ func renderPage(w http.ResponseWriter, r *http.Request, partial, full templ.Comp
 
 // pageOffset parses a "page" query param and returns the SQL offset for the given limit.
 func pageOffset(r *http.Request, limit int) int {
+	if limit <= 0 {
+		return 0
+	}
 	if p, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && p > 1 {
+		const maxPage = 100_000
+		if p > maxPage {
+			p = maxPage
+		}
 		return (p - 1) * limit
 	}
 	return 0
 }
 
 func (h *Handlers) Home(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" {
-		h.NotFound(w, r)
-		return
-	}
-
 	store := newCouncilStore(h.db)
 	recent, _, err := store.ListMeetingSummaries(r.Context(), council.MeetingFilter{
 		Limit: 3,
@@ -141,7 +146,9 @@ func (h *Handlers) Election2026(w http.ResponseWriter, r *http.Request) {
 // shown in the election guide. It deliberately shares the view model with the
 // page so an editor cannot update one representation without the other.
 func (h *Handlers) Election2026CandidatesCSV(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", cache.Page)
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", cache.Page)
+	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="thunder-bay-2026-candidates.csv"`)
 
@@ -313,36 +320,22 @@ func (h *Handlers) Council(w http.ResponseWriter, r *http.Request) {
 
 	// Before the first 2026-2030 minutes post, default /minutes to 2022-2026
 	// unless the user explicitly selected 2026-2030.
+	var cachedStats *[3]int
 	if !explicitTerm {
-		if n, _, _, err := store.MotionStats(r.Context(), term); err == nil && n == 0 {
-			term = "2022-2026"
+		if n, m, rv, err := store.MotionStats(r.Context(), term); err == nil {
+			if n == 0 {
+				term = "2022-2026"
+			} else {
+				s := [3]int{n, m, rv}
+				cachedStats = &s
+			}
 		}
 	}
 
-	filter := council.MeetingFilter{
-		Term:          term,
-		Query:         r.URL.Query().Get("q"),
-		RecordedVotes: r.URL.Query().Get("votes") == "1",
-		Limit:         25,
-	}
-	filter.Offset = pageOffset(r, filter.Limit)
+	q := r.URL.Query().Get("q")
+	isHTMXPartial := r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-History-Restore-Request") != "true"
 
-	meetings, total, err := store.ListMeetingSummaries(r.Context(), filter)
-	if err != nil {
-		middleware.HandleUnavailable(r.Context(), w, "meeting data unavailable", err)
-		return
-	}
-
-	meetingCount, totalMotions, recordedVotes, err := store.MotionStats(r.Context(), filter.Term)
-	if err != nil {
-		middleware.HandleUnavailable(r.Context(), w, "meeting data unavailable", err)
-		return
-	}
-
-	vm := views.NewCouncilViewModel(meetings, total, [3]int{meetingCount, totalMotions, recordedVotes}, filter)
-
-	// If there's a search query, return motion search results instead
-	if q := r.URL.Query().Get("q"); q != "" {
+	if q != "" && isHTMXPartial {
 		mFilter := council.MotionFilter{
 			Query: q,
 			Term:  term,
@@ -355,12 +348,60 @@ func (h *Handlers) Council(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		mvm := views.NewMotionSearchViewModel(motions, mTotal, mFilter)
-		if r.Header.Get("HX-Request") == "true" {
-			w.Header().Set("HX-Push-Url", r.URL.String())
-			pages.MotionSearchResults(mvm).Render(r.Context(), w)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Add("Vary", "HX-Request")
+		w.Header().Add("Vary", "HX-History-Restore-Request")
+		w.Header().Set("HX-Push-Url", r.URL.String())
+		pages.MotionSearchResults(mvm).Render(r.Context(), w)
+		return
+	}
+
+	filter := council.MeetingFilter{
+		Term:          term,
+		Query:         q,
+		RecordedVotes: r.URL.Query().Get("votes") == "1",
+		Limit:         25,
+	}
+	filter.Offset = pageOffset(r, filter.Limit)
+
+	meetings, total, err := store.ListMeetingSummaries(r.Context(), filter)
+	if err != nil {
+		middleware.HandleUnavailable(r.Context(), w, "meeting data unavailable", err)
+		return
+	}
+
+	var stats [3]int
+	if cachedStats != nil {
+		stats = *cachedStats
+	} else {
+		meetingCount, totalMotions, recordedVotes, err := store.MotionStats(r.Context(), filter.Term)
+		if err != nil {
+			middleware.HandleUnavailable(r.Context(), w, "meeting data unavailable", err)
 			return
 		}
+		stats = [3]int{meetingCount, totalMotions, recordedVotes}
+	}
+
+	vm := views.NewCouncilViewModel(meetings, total, stats, filter)
+
+	// If there's a search query on a full page load, attach motion search results
+	if q != "" {
+		mFilter := council.MotionFilter{
+			Query: q,
+			Term:  term,
+			Limit: 25,
+		}
+		mFilter.Offset = pageOffset(r, mFilter.Limit)
+		motions, mTotal, mErr := store.SearchMotions(r.Context(), mFilter)
+		if mErr != nil {
+			middleware.HandleUnavailable(r.Context(), w, "meeting data unavailable", mErr)
+			return
+		}
+		mvm := views.NewMotionSearchViewModel(motions, mTotal, mFilter)
 		vm.MotionSearch = &mvm
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Add("Vary", "HX-Request")
+		w.Header().Add("Vary", "HX-History-Restore-Request")
 		pages.Council(vm).Render(r.Context(), w)
 		return
 	}
@@ -399,11 +440,7 @@ func (h *Handlers) CouncilMeeting(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		newSlug := council.MeetingSlug(md.Title, md.Date)
-		dest := "/minutes/" + newSlug
-		if frag := r.URL.Fragment; frag != "" {
-			dest += "#" + frag
-		}
-		http.Redirect(w, r, dest, http.StatusMovedPermanently)
+		http.Redirect(w, r, "/minutes/"+newSlug, http.StatusMovedPermanently)
 		return
 	}
 	if err != nil {
@@ -411,14 +448,14 @@ func (h *Handlers) CouncilMeeting(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Load vote records for motions that have them
+	// Batch-load all vote records for this meeting in one query.
+	votesByMotion, err := store.LoadVoteRecordsByMeeting(r.Context(), md.ID)
+	if err != nil {
+		middleware.HandleUnavailable(r.Context(), w, "meeting data unavailable", err)
+		return
+	}
 	for i := range md.Motions {
-		if md.Motions[i].YeaCount > 0 || md.Motions[i].NayCount > 0 {
-			vr, err := store.LoadVoteRecords(r.Context(), md.Motions[i].ID)
-			if err != nil {
-				middleware.HandleUnavailable(r.Context(), w, "meeting data unavailable", err)
-				return
-			}
+		if vr, ok := votesByMotion[md.Motions[i].ID]; ok {
 			md.Motions[i].Votes = vr
 		}
 	}
@@ -436,7 +473,9 @@ func (h *Handlers) Version(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) Health(w http.ResponseWriter, r *http.Request) {
-	if err := database.HealthCheck(context.Background(), h.db); err != nil {
+	w.Header().Add("Vary", "Accept")
+	w.Header().Set("Cache-Control", cache.NoStore)
+	if err := database.HealthCheck(r.Context(), h.db); err != nil {
 		// Plain text on failure — Docker's wget healthcheck greps for
 		// "OK", which this deliberately does not match.
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -461,7 +500,6 @@ func (h *Handlers) Health(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"status":"OK"}`))
 	case strings.Contains(accept, "text/html"):
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", cache.Live)
 		vm := system.NewHealthViewModel(
 			valueOr(os.Getenv("TC_IMAGE"), "ghcr.io/thundercitizen/home:latest"),
 			Commit,
@@ -483,8 +521,10 @@ func (h *Handlers) Businesses(w http.ResponseWriter, r *http.Request) {
 		log.Warn("failed to load businesses summary", "err", err)
 	}
 	vm := views.BuildBusinessesViewModel(sum)
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", cache.Page)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", cache.Page)
 	pages.Businesses(vm).Render(r.Context(), w)
 }
 
@@ -495,8 +535,10 @@ func (h *Handlers) BusinessLMIA(w http.ResponseWriter, r *http.Request) {
 		log.Warn("failed to load lmia dataset", "err", err)
 	}
 	vm := views.BuildLMIAViewModel(doc)
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", cache.Page)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", cache.Page)
 	pages.BusinessLMIA(vm).Render(r.Context(), w)
 }
 

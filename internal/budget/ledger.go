@@ -5,63 +5,11 @@ package budget
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
 	"sort"
-	"strconv"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-// Account represents a node in the chart of accounts.
-type Account struct {
-	Code       string
-	Name       string
-	Type       string // "revenue" or "expense"
-	ParentCode string // "" for top-level, e.g. "service.police" for "service.police.personnel"
-	Color      string
-	SortOrder  int
-}
-
-// Entry represents a single ledger entry moving money from a revenue source to an expense.
-type Entry struct {
-	ID         int64
-	FiscalYear int
-	DebitCode  string  // where money goes (expense account)
-	CreditCode string  // where money comes from (revenue account)
-	Amount     float64 // in dollars (not millions)
-	BudgetType string  // "operating" or "capital"
-	Desc       string
-	Notes      string
-}
-
-// Hash returns the deterministic content hash used as the budget_ledger
-// natural key. Identical Entry contents always produce the same hash;
-// any field change yields a different hash.
-//
-// Source-document URL and page reference are deliberately NOT part of the
-// hash — they live with the patch, not with the row. The patch ID stamped
-// on each row (`source` column) is the canonical "where did this come from"
-// pointer.
-func (e Entry) Hash() string {
-	// Postgres prints numeric(14,2) values like "100.00" / "1.50" — so we
-	// pad to 2 decimal places to match.
-	amount := strconv.FormatFloat(e.Amount, 'f', 2, 64)
-	parts := []string{
-		strconv.Itoa(e.FiscalYear),
-		e.DebitCode,
-		e.CreditCode,
-		amount,
-		e.BudgetType,
-		e.Desc,
-		e.Notes,
-	}
-	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))
-	return hex.EncodeToString(sum[:])
-}
 
 // AccountTotal is a summed balance for one account.
 type AccountTotal struct {
@@ -152,66 +100,13 @@ func NewLedger(pool *pgxpool.Pool) *Ledger {
 	return &Ledger{pool: pool}
 }
 
-// SeedAccounts upserts accounts — inserts new, updates existing with latest name/color/sort.
-func (l *Ledger) SeedAccounts(ctx context.Context, accounts []Account) (int, error) {
-	inserted := 0
-	for _, a := range accounts {
-		var parentCode *string
-		if a.ParentCode != "" {
-			parentCode = &a.ParentCode
-		}
-		tag, err := l.pool.Exec(ctx, `
-			INSERT INTO budget_accounts (code, name, type, parent_code, color, sort_order)
-			VALUES ($1, $2, $3, $4, $5, $6)
-			ON CONFLICT (code) DO UPDATE SET name = $2, color = $5, sort_order = $6`,
-			a.Code, a.Name, a.Type, parentCode, a.Color, a.SortOrder)
-		if err != nil {
-			return inserted, fmt.Errorf("inserting account %s: %w", a.Code, err)
-		}
-		if tag.RowsAffected() > 0 {
-			inserted++
-		}
-	}
-	return inserted, nil
-}
-
-// SeedEntries bulk-inserts ledger entries. ON CONFLICT on source_hash makes
-// re-seeding with identical content a no-op; changed content gets a new hash
-// and inserts as a new row.
-func (l *Ledger) SeedEntries(ctx context.Context, entries []Entry) (int, error) {
-	batch := &pgx.Batch{}
-	for _, e := range entries {
-		batch.Queue(`
-			INSERT INTO budget_ledger (fiscal_year, debit_code, credit_code, amount, budget_type, description, notes, source_hash)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-			ON CONFLICT (source_hash) DO NOTHING`,
-			e.FiscalYear, e.DebitCode, e.CreditCode, e.Amount, e.BudgetType, e.Desc, e.Notes, e.Hash())
-	}
-	br := l.pool.SendBatch(ctx, batch)
-	defer br.Close()
-	for range entries {
-		if _, err := br.Exec(); err != nil {
-			return 0, fmt.Errorf("inserting entry: %w", err)
-		}
-	}
-	return len(entries), nil
-}
-
-// DeleteYear hard-deletes all entries for a fiscal year. Used by anyone
-// who needs to fully reset a year before re-seeding from a patch.
-// Replaces the old soft-delete VoidYear.
-func (l *Ledger) DeleteYear(ctx context.Context, year int) error {
-	_, err := l.pool.Exec(ctx, `DELETE FROM budget_ledger WHERE fiscal_year = $1`, year)
-	return err
-}
-
-// TotalByRevenue returns summed credits (revenue sources) for a fiscal year.
+// TotalByRevenue returns summed tier-1 credits (revenue sources) for a fiscal year.
 func (l *Ledger) TotalByRevenue(ctx context.Context, year int) ([]AccountTotal, error) {
 	rows, err := l.pool.Query(ctx, `
 		SELECT l.credit_code, a.name, a.color, SUM(l.amount)
 		FROM budget_ledger l
 		JOIN budget_accounts a ON a.code = l.credit_code
-		WHERE l.fiscal_year = $1
+		WHERE l.fiscal_year = $1 AND l.credit_code LIKE 'revenue.%'
 		GROUP BY l.credit_code, a.name, a.color
 		ORDER BY SUM(l.amount) DESC`, year)
 	if err != nil {
@@ -221,7 +116,7 @@ func (l *Ledger) TotalByRevenue(ctx context.Context, year int) ([]AccountTotal, 
 	return scanTotals(rows)
 }
 
-// TotalByService returns summed debits at the service level (one dot depth) for a fiscal year.
+// TotalByService returns summed tier-1 debits at the service level (one dot depth) for a fiscal year.
 func (l *Ledger) TotalByService(ctx context.Context, year int) ([]AccountTotal, error) {
 	rows, err := l.pool.Query(ctx, `
 		SELECT
@@ -229,7 +124,7 @@ func (l *Ledger) TotalByService(ctx context.Context, year int) ([]AccountTotal, 
 			a.name, a.color, SUM(l.amount)
 		FROM budget_ledger l
 		JOIN budget_accounts a ON a.code = 'service.' || split_part(l.debit_code, '.', 2)
-		WHERE l.fiscal_year = $1
+		WHERE l.fiscal_year = $1 AND l.credit_code LIKE 'revenue.%'
 		GROUP BY svc_code, a.name, a.color
 		ORDER BY SUM(l.amount) DESC`, year)
 	if err != nil {
@@ -239,40 +134,16 @@ func (l *Ledger) TotalByService(ctx context.Context, year int) ([]AccountTotal, 
 	return scanTotals(rows)
 }
 
-// FlowsForYear returns all source→service flows for top-level Sankey.
+// FlowsForYear returns all tier-1 revenue→service flows for top-level Sankey.
 func (l *Ledger) FlowsForYear(ctx context.Context, year int) ([]FlowEntry, error) {
 	rows, err := l.pool.Query(ctx, `
 		SELECT l.credit_code,
 		       'service.' || split_part(l.debit_code, '.', 2) AS svc_code,
 		       SUM(l.amount)
 		FROM budget_ledger l
-		WHERE l.fiscal_year = $1
+		WHERE l.fiscal_year = $1 AND l.credit_code LIKE 'revenue.%'
 		GROUP BY l.credit_code, svc_code
 		ORDER BY SUM(l.amount) DESC`, year)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var flows []FlowEntry
-	for rows.Next() {
-		var f FlowEntry
-		if err := rows.Scan(&f.CreditCode, &f.DebitCode, &f.Amount); err != nil {
-			return nil, err
-		}
-		flows = append(flows, f)
-	}
-	return flows, rows.Err()
-}
-
-// DrillDown returns sub-account flows for a specific service.
-func (l *Ledger) DrillDown(ctx context.Context, year int, serviceCode string) ([]FlowEntry, error) {
-	prefix := serviceCode + ".%"
-	rows, err := l.pool.Query(ctx, `
-		SELECT l.credit_code, l.debit_code, SUM(l.amount)
-		FROM budget_ledger l
-		WHERE l.fiscal_year = $1 AND l.debit_code LIKE $2
-		GROUP BY l.credit_code, l.debit_code
-		ORDER BY SUM(l.amount) DESC`, year, prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -459,36 +330,6 @@ func (l *Ledger) SankeyFlows(ctx context.Context, year int) ([]SankeyFlow, error
 	return flows, rows.Err()
 }
 
-// SankeyDrillDown returns tier-2 flows for a service drill-down with metadata.
-func (l *Ledger) SankeyDrillDown(ctx context.Context, year int, serviceCode string) ([]SankeyFlow, error) {
-	prefix := serviceCode + ".%"
-	rows, err := l.pool.Query(ctx, `
-		SELECT l.credit_code, ca.name,
-		       l.debit_code, da.name,
-		       SUM(l.amount),
-		       COALESCE(string_agg(DISTINCT l.description, '; ') FILTER (WHERE l.description != ''), '')
-		FROM budget_ledger l
-		JOIN budget_accounts ca ON ca.code = l.credit_code
-		JOIN budget_accounts da ON da.code = l.debit_code
-		WHERE l.fiscal_year = $1 AND l.debit_code LIKE $2
-		  AND l.budget_type IN ('operating', 'capital')
-		GROUP BY l.credit_code, ca.name, l.debit_code, da.name
-		ORDER BY SUM(l.amount) DESC`, year, prefix)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var flows []SankeyFlow
-	for rows.Next() {
-		var f SankeyFlow
-		if err := rows.Scan(&f.CreditCode, &f.CreditName, &f.DebitCode, &f.DebitName, &f.Amount, &f.Desc); err != nil {
-			return nil, err
-		}
-		flows = append(flows, f)
-	}
-	return flows, rows.Err()
-}
-
 // ServiceAccountNodes returns sub-account nodes for a service drill-down.
 func (l *Ledger) ServiceAccountNodes(ctx context.Context, year int, serviceCode string) ([]SankeyNode, error) {
 	prefix := serviceCode + ".%"
@@ -652,38 +493,4 @@ func capitalProjectTotal(p CapitalProject) float64 {
 		total += y.Amount
 	}
 	return total
-}
-
-// VerifyBalance checks that every service sub-ledger balances: inflows from
-// revenue sources must equal allocations to sub-accounts. Returns an error
-// listing all imbalanced services, or nil if the ledger is clean.
-func (l *Ledger) VerifyBalance(ctx context.Context, year int) error {
-	balances, err := l.SubLedgerBalances(ctx, year)
-	if err != nil {
-		return fmt.Errorf("querying balances: %w", err)
-	}
-	var errs []string
-	for _, b := range balances {
-		// Allow rounding tolerance of $1 (amounts stored in dollars)
-		if b.Difference > 1 || b.Difference < -1 {
-			errs = append(errs, fmt.Sprintf("  %s: inflow=$%.2f allocation=$%.2f diff=$%.2f",
-				b.ServiceCode, b.Inflow, b.Allocation, b.Difference))
-		}
-	}
-	if len(errs) > 0 {
-		return fmt.Errorf("ledger imbalance for %d:\n%s", year, strings.Join(errs, "\n"))
-	}
-	return nil
-}
-
-// AccountCodeFromName converts a display name to an account code slug.
-// "Sworn Officers" → "sworn_officers", "Fire Suppression" → "fire_suppression"
-func AccountCodeFromName(name string) string {
-	s := strings.ToLower(name)
-	s = strings.ReplaceAll(s, " & ", "_")
-	s = strings.ReplaceAll(s, " ", "_")
-	s = strings.ReplaceAll(s, "(", "")
-	s = strings.ReplaceAll(s, ")", "")
-	s = strings.ReplaceAll(s, "'", "")
-	return s
 }

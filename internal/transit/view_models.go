@@ -144,7 +144,7 @@ func NewLiveViewModel(alerts []ActiveAlert, cancelledTrips map[string][]Cancelle
 				}
 			}
 		}
-		if systemWide || (len(a.AffectedRoutes) > 0 && len(a.AffectedStops) == 0) {
+		if systemWide || len(a.AffectedStops) == 0 {
 			routeAlerts = append(routeAlerts, a)
 		}
 	}
@@ -159,21 +159,15 @@ func NewLiveViewModel(alerts []ActiveAlert, cancelledTrips map[string][]Cancelle
 
 // RouteViewModel contains data for the per-route detail page.
 type RouteViewModel struct {
-	RouteID            string
-	ShortName          string
-	LongName           string
-	Color              string
-	TextColor          string
-	Date               string
-	DateISO            string // YYYY-MM-DD for day picker links
-	IsToday            bool   // true when viewing today's schedule (show actuals)
-	Trips              []ScheduledTrip
-	Alerts             []ActiveAlert
-	TimepointSchedules []TimepointSchedule
-	Unified            *UnifiedSchedule
-	ServiceDays        map[string]bool // ISO dates with service this week
-	CancelDays         map[string]int  // ISO date → cancellation count
-	CancelledTrips     []CancelledTrip // cancelled trips for this route today
-	TotalTrips         int             // total trip observations since tracking began
-	TrackingSince      string          // first observation date (e.g. "Mar 20, 2026")
+	RouteID        string
+	ShortName      string
+	LongName       string
+	Color          string
+	TextColor      string
+	DateISO        string // YYYY-MM-DD for day picker links
+	IsToday        bool   // true when viewing today's schedule (show actuals)
+	Unified        *UnifiedSchedule
+	ServiceDays    map[string]bool // ISO dates with service this week
+	CancelDays     map[string]int  // ISO date → cancellation count
+	CancelledTrips []CancelledTrip // cancelled trips for this route today
 }

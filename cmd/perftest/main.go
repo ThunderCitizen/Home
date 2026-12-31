@@ -59,8 +59,9 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Health check
-	resp, err := http.Get(*base + "/health")
+	// Health check (bounded timeout instead of http.DefaultClient)
+	healthClient := &http.Client{Timeout: 10 * time.Second}
+	resp, err := healthClient.Get(*base + "/health")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "server not reachable at %s: %v\n", *base, err)
 		os.Exit(1)
@@ -112,8 +113,13 @@ func buildRoutes(routeIDs []string, minutesID string) []route {
 		// --- App pages ---
 		{"Pages", "/"},
 		{"Pages", "/budget"},
+		{"Pages", "/capital"},
 		{"Pages", "/councillors"},
 		{"Pages", "/minutes"},
+		{"Pages", "/business"},
+		{"Pages", "/business/lmia"},
+		{"Pages", "/election/2026"},
+		{"Pages", "/data"},
 		{"Pages", "/about"},
 		{"Pages", "/health"},
 		{"Pages", "/version"},
@@ -131,7 +137,6 @@ func buildRoutes(routeIDs []string, minutesID string) []route {
 		{"Search", "/minutes?q=housing+affordable"},
 		{"Search", "/minutes?term=2022"},
 		{"Search", "/minutes?votes=1"},
-		{"Search", "/minutes?defeated=1"},
 		{"Search", "/councillors?term=2018"},
 	}...)
 
@@ -144,10 +149,8 @@ func buildRoutes(routeIDs []string, minutesID string) []route {
 		{"Transit Pages", "/transit/method"},
 	}...)
 	for _, id := range routeIDs {
-		routes = append(routes, route{"Transit Pages", "/transit/route/" + id})
-	}
-	for _, id := range routeIDs {
 		routes = append(routes,
+			route{"Transit Partials", "/transit/route/" + id + "?partial=schedule-today"},
 			route{"Transit Partials", "/transit/route/" + id + "?partial=schedule"},
 			route{"Transit Partials", "/transit/route/" + id + "?partial=schedule-body"},
 		)
@@ -352,15 +355,20 @@ func discoverMinutesID(base string) string {
 	if body == "" {
 		return ""
 	}
-	// Find first /minutes/NNN link
+	// Find first /minutes/<slug> link (e.g. city-council-2026-02-17)
 	for _, part := range strings.Split(body, `href="/minutes/`) {
 		idx := strings.IndexByte(part, '"')
-		if idx > 0 && idx < 10 {
-			id := part[:idx]
-			if isDigits(id) {
-				return id
-			}
+		if idx <= 0 || idx >= 80 {
+			continue
 		}
+		id := part[:idx]
+		if q := strings.IndexAny(id, "?#"); q >= 0 {
+			id = id[:q]
+		}
+		if id == "" || strings.ContainsRune(id, '/') {
+			continue
+		}
+		return id
 	}
 	return ""
 }

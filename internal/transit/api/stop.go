@@ -25,10 +25,19 @@ type StopPrediction struct {
 	RouteColor    string `json:"route_color"`
 }
 
+// ExpectedRoute describes a route scheduled to serve a stop.
+type ExpectedRoute struct {
+	RouteID   string `json:"route_id"`
+	Headsign  string `json:"headsign"`
+	Color     string `json:"color"`
+	TextColor string `json:"text_color"`
+}
+
 // PredictionsResponse wraps predictions with feed metadata.
 type PredictionsResponse struct {
-	Predictions []StopPrediction `json:"predictions"`
-	UpdatedAt   *string          `json:"updated_at,omitempty"`
+	Predictions    []StopPrediction `json:"predictions"`
+	ExpectedRoutes []ExpectedRoute  `json:"expected_routes,omitempty"`
+	UpdatedAt      *string          `json:"updated_at,omitempty"`
 }
 
 // StopAlert is alert info for a specific stop, passed to the map JS.

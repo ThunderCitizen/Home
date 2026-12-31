@@ -34,6 +34,10 @@
 package cache
 
 const (
+	// NoStore forbids storing responses in any cache (error responses,
+	// internal renderers, and dev-mode cache neutralization).
+	NoStore = "no-store, no-cache, must-revalidate"
+
 	// Live disables caching at the browser. SSE streams and per-tick
 	// realtime endpoints. Use sparingly — every request hits the server.
 	Live = "no-cache"

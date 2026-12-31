@@ -18,7 +18,6 @@ type Config struct {
 	DatabaseURL string
 	Port        string
 	Environment string
-	PatchesURL  string
 	MuniURL     string
 	BaseURL     string
 
@@ -34,7 +33,6 @@ func Load() *Config {
 		DatabaseURL: Secret("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/thundercitizen?sslmode=disable"),
 		Port:        Secret("PORT", "8080"),
 		Environment: Secret("ENVIRONMENT", "development"),
-		PatchesURL:  Secret("PATCHES_URL", DataBaseURL+"/patches.zip"),
 		MuniURL:     Secret("MUNI_URL", DataBaseURL+"/index.json"),
 		BaseURL:     strings.TrimRight(Secret("BASE_URL", "http://localhost:8080"), "/"),
 

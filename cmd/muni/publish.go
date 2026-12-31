@@ -12,19 +12,14 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/minio/minio-go/v7"
-	"github.com/minio/minio-go/v7/pkg/credentials"
-
-	"thundercitizen/internal/config"
 	"thundercitizen/internal/muni"
 	"thundercitizen/internal/munisign"
+	"thundercitizen/internal/spaces"
 )
 
 const (
-	spacesEndpoint = "tor1.digitaloceanspaces.com"
-	spacesBucket   = "thundercitizen"
-	publicBase     = "https://thundercitizen.tor1.digitaloceanspaces.com"
-	indexKey       = "index.json"
+	spacesBucket = "thundercitizen"
+	indexKey     = "index.json"
 )
 
 func runPublish(args []string) {
@@ -45,7 +40,7 @@ func runPublish(args []string) {
 	}
 	v, err := munisign.VerifyFSWithTrust(os.DirFS(*dir), trust)
 	if err != nil {
-		fail("verify %s: %v (run `munisign sign` first, or check keys/approved/)", *dir, err)
+		fail("verify %s: %v (run `muni sign` first, or check keys/approved/)", *dir, err)
 	}
 	logf("verified  merkle=%s  signer=%s", v.MerkleRoot[:12], v.SignerFingerprint)
 
@@ -60,7 +55,10 @@ func runPublish(args []string) {
 	if err := zipFlat(*dir, zipPath); err != nil {
 		fail("zip: %v", err)
 	}
-	stat, _ := os.Stat(zipPath)
+	stat, err := os.Stat(zipPath)
+	if err != nil {
+		fail("stat %s: %v", zipPath, err)
+	}
 	logf("zipped  path=%s  size=%d", zipPath, stat.Size())
 
 	// 3. Write the pointer file. The server fetches this first to discover
@@ -83,26 +81,9 @@ func runPublish(args []string) {
 		return
 	}
 
-	// 4. Resolve credentials. config.Secret reads env first, then
-	//    secrets.conf, then a fallback. We treat empty as "not set" and
-	//    fail loudly before hitting DO Spaces with anonymous requests.
-	accessKey := config.Secret("AWS_ACCESS_KEY_ID", "")
-	secretKey := config.Secret("AWS_SECRET_ACCESS_KEY", "")
-	if accessKey == "" || secretKey == "" {
-		fail(`missing DO Spaces credentials
-  set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in the environment
-  or add them to secrets.conf (gitignored):
-    AWS_ACCESS_KEY_ID=...
-    AWS_SECRET_ACCESS_KEY=...
-  generate keys at: https://cloud.digitalocean.com/account/api/spaces`)
-	}
-
-	client, err := minio.New(spacesEndpoint, &minio.Options{
-		Creds:  credentials.NewStaticV4(accessKey, secretKey, ""),
-		Secure: true,
-	})
+	store, err := spaces.NewFromEnv(spaces.DefaultEndpoint, spacesBucket)
 	if err != nil {
-		fail("s3 client: %v", err)
+		fail("%v\n  set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in env or secrets.conf", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
@@ -112,21 +93,21 @@ func runPublish(args []string) {
 	// previous complete state or the new complete state, never a broken
 	// index pointing at a missing bundle.
 	// Bundle is content-addressed — safe to cache forever.
-	if err := putPublic(ctx, client, versioned, zipPath, "application/zip", "public, max-age=31536000, immutable"); err != nil {
+	if err := store.PutPublic(ctx, versioned, zipPath, "application/zip", "public, max-age=31536000, immutable"); err != nil {
 		fail("upload bundle: %v", err)
 	}
 	logf("uploaded  %s/%s", spacesBucket, versioned)
 
 	// Index is the mutable pointer — keep CDN/browser revalidation tight.
-	if err := putPublic(ctx, client, indexKey, indexPath, "application/json", "public, max-age=60, must-revalidate"); err != nil {
+	if err := store.PutPublic(ctx, indexKey, indexPath, "application/json", "public, max-age=60, must-revalidate"); err != nil {
 		fail("upload index: %v", err)
 	}
 	logf("uploaded  %s/%s", spacesBucket, indexKey)
 
 	// 5. Confirm via HEAD. Catches permission/ACL bugs that the S3 API
 	//    silently allowed but actually didn't make public.
-	bundleURL := publicBase + "/" + versioned
-	indexURL := publicBase + "/" + indexKey
+	bundleURL := store.PublicURL(versioned)
+	indexURL := store.PublicURL(indexKey)
 	if err := headOK(ctx, bundleURL); err != nil {
 		fail("verify bundle URL: %v", err)
 	}
@@ -137,18 +118,6 @@ func runPublish(args []string) {
 	logf("live:")
 	logf("  bundle: %s", bundleURL)
 	logf("  index:  %s", indexURL)
-}
-
-// putPublic uploads a file to DO Spaces with public-read ACL.
-func putPublic(ctx context.Context, c *minio.Client, key, src, ctype, cacheControl string) error {
-	_, err := c.FPutObject(ctx, spacesBucket, key, src, minio.PutObjectOptions{
-		ContentType:  ctype,
-		CacheControl: cacheControl,
-		// minio-go's isAmzHeader passes x-amz-acl through from UserMetadata
-		// as a raw canned-ACL header (not x-amz-meta-*).
-		UserMetadata: map[string]string{"x-amz-acl": "public-read"},
-	})
-	return err
 }
 
 // headOK confirms a public URL returns 200. Retries once to smooth over
@@ -182,7 +151,7 @@ func headOK(ctx context.Context, url string) error {
 }
 
 // zipFlat writes a flat zip of every regular file in srcDir (no nested paths).
-func zipFlat(srcDir, outPath string) error {
+func zipFlat(srcDir, outPath string) (err error) {
 	entries, err := os.ReadDir(srcDir)
 	if err != nil {
 		return err
@@ -192,10 +161,13 @@ func zipFlat(srcDir, outPath string) error {
 	if err != nil {
 		return err
 	}
-	defer out.Close()
+	defer func() {
+		if cerr := out.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+	}()
 
 	w := zip.NewWriter(out)
-	defer w.Close()
 
 	copyOne := func(name string) error {
 		src, err := os.Open(filepath.Join(srcDir, name))
@@ -216,10 +188,11 @@ func zipFlat(srcDir, outPath string) error {
 			continue
 		}
 		if err := copyOne(e.Name()); err != nil {
+			_ = w.Close()
 			return err
 		}
 	}
-	return nil
+	return w.Close()
 }
 
 // writeJSON pretty-prints a value to a file, with a trailing newline so

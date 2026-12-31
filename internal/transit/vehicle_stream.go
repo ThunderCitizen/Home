@@ -54,14 +54,17 @@ type VehicleStream struct {
 	subMu sync.Mutex
 	subs  map[chan []byte]struct{}
 
-	// In-memory stop cache for nearest-stop lookups
+	// In-memory stop cache for nearest-stop lookups (guarded by stopsMu)
+	stopsMu    sync.RWMutex
 	stops      []cachedStop
+	stopByID   map[string]cachedStop
 	routeStops map[string][]string // routeID → stop IDs on that route
 
 	// Stop-visit detection: previous positions and last-served times
-	prevPos     map[string]prevPosition // vehicleID → last position
-	lastServed  map[string]int64        // stopID → unix timestamp
-	lastServedM sync.RWMutex
+	prevPos       map[string]prevPosition // vehicleID → last position
+	lastServed    map[string]int64        // stopID → unix timestamp
+	lastServedDay string                  // service date YYYY-MM-DD for rollover pruning
+	lastServedM   sync.RWMutex
 }
 
 type cachedStop struct {
@@ -96,6 +99,19 @@ func (vs *VehicleStream) Start(ctx context.Context) {
 
 	// Load stops into memory for nearest-stop lookups
 	vs.loadStops(ctx)
+
+	// Reload stop/route caches on GTFS static reloads.
+	go func() {
+		ch := SubscribeGTFSReloaded()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ch:
+				vs.loadStops(ctx)
+			}
+		}
+	}()
 
 	// Initial fetch (unless quiet hours)
 	if !serviceQuiet() {
@@ -136,11 +152,13 @@ func (vs *VehicleStream) loadStops(ctx context.Context) {
 		streamLog.Error("failed to load stops", "err", err)
 		return
 	}
-	vs.stops = make([]cachedStop, len(stops))
+	stopsList := make([]cachedStop, len(stops))
+	stopByID := make(map[string]cachedStop, len(stops))
 	for i, s := range stops {
-		vs.stops[i] = cachedStop{id: s.StopID, name: s.StopName, lat: s.Latitude, lon: s.Longitude}
+		cs := cachedStop{id: s.StopID, name: s.StopName, lat: s.Latitude, lon: s.Longitude}
+		stopsList[i] = cs
+		stopByID[cs.id] = cs
 	}
-	streamLog.Info("loaded stops", "count", len(vs.stops))
 
 	// Load route → stop mapping from the stable pattern tables. Never joins
 	// through gtfs.* staging — the route patterns are Tier 2 entities that
@@ -156,15 +174,26 @@ func (vs *VehicleStream) loadStops(ctx context.Context) {
 	}
 	defer rows.Close()
 
-	vs.routeStops = make(map[string][]string, 20)
+	routeStops := make(map[string][]string, 20)
 	for rows.Next() {
 		var routeID, stopID string
 		if err := rows.Scan(&routeID, &stopID); err != nil {
 			streamLog.Error("scanning route stop", "err", err)
 			return
 		}
-		vs.routeStops[routeID] = append(vs.routeStops[routeID], stopID)
+		routeStops[routeID] = append(routeStops[routeID], stopID)
 	}
+	if err := rows.Err(); err != nil {
+		streamLog.Error("iterating route stops", "err", err)
+		return
+	}
+
+	vs.stopsMu.Lock()
+	vs.stops = stopsList
+	vs.stopByID = stopByID
+	vs.routeStops = routeStops
+	vs.stopsMu.Unlock()
+	streamLog.Info("loaded stops", "count", len(stopsList))
 
 	// Seed lastServed from today's stop_visits
 	served, err := repo.StopLastServed(ctx)
@@ -172,6 +201,8 @@ func (vs *VehicleStream) loadStops(ctx context.Context) {
 		streamLog.Warn("seed last-served", "err", err)
 	} else {
 		vs.lastServedM.Lock()
+		vs.lastServedDay = ServiceDate().Format("2006-01-02")
+		vs.lastServed = make(map[string]int64, len(served))
 		for sid, t := range served {
 			vs.lastServed[sid] = t.Unix()
 		}
@@ -180,27 +211,26 @@ func (vs *VehicleStream) loadStops(ctx context.Context) {
 }
 
 func (vs *VehicleStream) enrichNearStop(vehicles []VehicleWithDelay) {
-	// Build stop ID → name map for STOPPED_AT / INCOMING_AT
-	stopNames := make(map[string]string, len(vs.stops))
-	for _, s := range vs.stops {
-		stopNames[s.id] = s.name
-	}
+	vs.stopsMu.RLock()
+	stops := vs.stops
+	stopByID := vs.stopByID
+	vs.stopsMu.RUnlock()
 
 	for i := range vehicles {
 		v := &vehicles[i]
 		if v.StopID != "" {
-			if name, ok := stopNames[v.StopID]; ok {
-				v.NearStop = name
+			if s, ok := stopByID[v.StopID]; ok {
+				v.NearStop = s.name
 				continue
 			}
 		}
 		// IN_TRANSIT_TO or no stop ID: find nearest stop by distance
-		if len(vs.stops) == 0 {
+		if len(stops) == 0 {
 			continue
 		}
 		bestDist := math.MaxFloat64
 		bestName := ""
-		for _, s := range vs.stops {
+		for _, s := range stops {
 			dlat := v.Lat - s.lat
 			dlon := v.Lon - s.lon
 			d := dlat*dlat + dlon*dlon // no need for sqrt, just comparing
@@ -270,7 +300,7 @@ func (vs *VehicleStream) recordFailure() ([]byte, bool) {
 }
 
 func (vs *VehicleStream) poll(ctx context.Context) {
-	vehicles, feedTS, err := vs.client.FetchVehiclesWithDelay(ctx)
+	vehicles, raw, feedTS, err := vs.client.FetchVehiclesWithDelayAndRaw(ctx)
 	if err != nil {
 		streamLog.Error("fetch failed", "err", err)
 		if payload, flipped := vs.recordFailure(); flipped {
@@ -284,16 +314,10 @@ func (vs *VehicleStream) poll(ctx context.Context) {
 	vs.fails = 0
 	wasStale := vs.status == StatusStale
 	vs.status = StatusLive
+	vs.currentRaw = raw
 	vs.mu.Unlock()
 	if wasStale {
 		streamLog.Info("upstream feed recovered")
-	}
-
-	// Cache raw protobuf alongside parsed data
-	if raw, err := vs.client.FetchVehiclesRaw(ctx); err == nil {
-		vs.mu.Lock()
-		vs.currentRaw = raw
-		vs.mu.Unlock()
 	}
 
 	tsUnix := feedTS.Unix()
@@ -380,20 +404,23 @@ func (vs *VehicleStream) Unsubscribe(ch chan []byte) {
 // position using segment-to-point distance (same algorithm as the recorder's
 // vehicleTracker). Updates lastServed timestamps in-memory.
 func (vs *VehicleStream) detectStopVisits(vehicles []VehicleWithDelay, feedTS time.Time) {
-	if len(vs.routeStops) == 0 {
+	vs.stopsMu.RLock()
+	routeStops := vs.routeStops
+	stopLoc := vs.stopByID
+	vs.stopsMu.RUnlock()
+	if len(routeStops) == 0 {
 		return
 	}
 
-	// Index stops by ID for fast lat/lon lookup
-	stopLoc := make(map[string]cachedStop, len(vs.stops))
-	for _, s := range vs.stops {
-		stopLoc[s.id] = s
-	}
-
 	tsUnix := feedTS.Unix()
+	day := serviceDateAt(feedTS).Format("2006-01-02")
 
 	vs.lastServedM.Lock()
 	defer vs.lastServedM.Unlock()
+	if vs.lastServedDay != day {
+		vs.lastServed = make(map[string]int64)
+		vs.lastServedDay = day
+	}
 
 	for i := range vehicles {
 		v := &vehicles[i]
@@ -410,7 +437,7 @@ func (vs *VehicleStream) detectStopVisits(vehicles []VehicleWithDelay, feedTS ti
 			continue
 		}
 
-		for _, sid := range vs.routeStops[v.RouteID] {
+		for _, sid := range routeStops[v.RouteID] {
 			s, ok := stopLoc[sid]
 			if !ok {
 				continue

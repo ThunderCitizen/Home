@@ -17,7 +17,7 @@ import (
 )
 
 // runExtractQuery executes query, writes results as TSV, returns (rows, sha256).
-func runExtractQuery(ctx context.Context, pool *pgxpool.Pool, outDir, file, query string, columns []string) (int, string, error) {
+func runExtractQuery(ctx context.Context, pool *pgxpool.Pool, outDir, file, query string, columns []string) (count int, sha string, err error) {
 	rows, err := pool.Query(ctx, query)
 	if err != nil {
 		return 0, "", fmt.Errorf("query: %w", err)
@@ -33,7 +33,11 @@ func runExtractQuery(ctx context.Context, pool *pgxpool.Pool, outDir, file, quer
 	if err != nil {
 		return 0, "", fmt.Errorf("create: %w", err)
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); cerr != nil && err == nil {
+			err = fmt.Errorf("close: %w", cerr)
+		}
+	}()
 
 	h := sha256.New()
 	w := csv.NewWriter(io.MultiWriter(f, h))
@@ -41,7 +45,6 @@ func runExtractQuery(ctx context.Context, pool *pgxpool.Pool, outDir, file, quer
 
 	w.Write(columns)
 
-	count := 0
 	for rows.Next() {
 		vals, err := rows.Values()
 		if err != nil {
@@ -88,11 +91,14 @@ func formatValue(v any) string {
 	case time.Time:
 		return val.Format(time.RFC3339)
 	case pgtype.Numeric:
-		fv, err := val.Float64Value()
-		if err != nil || !fv.Valid {
+		dv, err := val.Value()
+		if err != nil || dv == nil {
 			return fmt.Sprintf("%v", val)
 		}
-		return strconv.FormatFloat(fv.Float64, 'f', 2, 64)
+		if s, ok := dv.(string); ok {
+			return s
+		}
+		return fmt.Sprintf("%v", dv)
 	default:
 		return fmt.Sprintf("%v", val)
 	}

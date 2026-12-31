@@ -97,7 +97,7 @@ func BuildSankeyFromLedger(ctx context.Context, ledger *budget.Ledger, year int,
 	for _, svc := range svcNodes {
 		detail, err := buildServiceDrillDown(ctx, ledger, year, svc, flows)
 		if err != nil {
-			continue // skip services without drill-down data
+			return sd, nil, fmt.Errorf("service drill-down %s: %w", svc.Code, err)
 		}
 		if len(detail.Nodes) > 0 {
 			svcDetails[svc.Name] = detail
@@ -184,6 +184,7 @@ func buildServiceDrillDown(ctx context.Context, ledger *budget.Ledger, year int,
 	// Links: earmarked revenue goes directly, rest is distributed proportionally.
 	// 1) Create direct links for earmarked revenue and track consumed amounts.
 	earmarked := map[string]float64{} // sub-account code → total earmarked into it
+	directLinked := map[string]bool{}
 	var poolTotal float64
 	for _, rs := range revSources {
 		target, ok := data.RevenueEarmarks[rs.code]
@@ -192,6 +193,7 @@ func buildServiceDrillDown(ctx context.Context, ledger *budget.Ledger, year int,
 				val := math.Round(rs.val*10) / 10
 				detail.Links = append(detail.Links, SankeyLink{Source: rs.idx, Target: tgtIdx, Value: val})
 				earmarked[target] += rs.val
+				directLinked[rs.code] = true
 				continue
 			}
 		}
@@ -218,7 +220,7 @@ func buildServiceDrillDown(ctx context.Context, ledger *budget.Ledger, year int,
 			tgtIdx := nodeIndex[n.Code]
 			share := subRemaining[i] / remainingTotal
 			for _, rs := range revSources {
-				if _, isEarmarked := data.RevenueEarmarks[rs.code]; isEarmarked {
+				if directLinked[rs.code] {
 					continue
 				}
 				val := math.Round(poolTotal*share*(rs.val/poolTotal)*10) / 10

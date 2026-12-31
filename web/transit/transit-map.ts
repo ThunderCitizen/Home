@@ -28,6 +28,8 @@ import type {
   RouteShape,
   Itinerary,
   Leg,
+  CancelledTrip,
+  StopAlert,
 } from "./api.gen";
 import type { SSEPayload } from "./types";
 interface ThemeColors {
@@ -106,18 +108,10 @@ const ROUTE_TERMINALS: Record<string, string[]> = {};
 // Derived from route meta (7-day trailing window of scheduled service)
 const ALL_ROUTES: string[] = [];
 
-interface RouteMetaResponse {
-  route_id: string;
-  name: string;
-  color: string;
-  text_color: string;
-  terminals: string[];
-}
-
 function loadRouteMeta(): void {
-  const rm = (window as any).RouteMeta;
+  const rm = window.RouteMeta;
   if (!rm || !rm.entries) return;
-  const entries = rm.entries as RouteMetaResponse[];
+  const entries = rm.entries;
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
     if (!e || !e.route_id) continue;
@@ -152,6 +146,7 @@ const PLAN_URL = "/api/transit/plan";
 let map: L.Map | null = null;
 let busLayer: L.LayerGroup | null = null; // L.layerGroup for bus markers
 const busMarkers: Record<string, L.Marker> = {};
+const busDataById = new Map<string, LocalVehicle>();
 // Short slide between sampled positions so buses glide instead of teleport.
 const markerAnims: Record<string, number> = {};
 const TWEEN_MS = 400;
@@ -234,27 +229,13 @@ let lastVehicles: LocalVehicle[] = [];
 // Routes with active cancellations (from server-rendered data attribute)
 const cancelledRoutes: Record<string, boolean> = {};
 // Cancelled trip details: route_id -> [{...}]
-interface CancelledTrip {
-  start_time?: string;
-  end_time?: string;
-  headsign?: string;
-  upcoming?: boolean;
-  lead_min?: number;
-  lead_label?: string;
-  first_seen?: string;
-  snapshot_count?: number;
-}
-let cancelledTrips: Record<string, CancelledTrip[]> = {};
+let cancelledTrips: Record<string, Partial<CancelledTrip>[]> = {};
 
 // Routes with no scheduled service today
 const noServiceRoutes: Record<string, boolean> = {};
 
 // Stop-level alerts (from server-rendered JSON)
-interface StopAlert {
-  header?: string;
-  description?: string;
-}
-let stopAlerts: Record<string, StopAlert[]> = {};
+let stopAlerts: Record<string, Partial<StopAlert>[]> = {};
 
 function linkifyStopIds(text: string): string {
   const escaped = escapeHtml(text);
@@ -266,10 +247,10 @@ function linkifyStopIds(text: string): string {
   });
 }
 
-function dedupeAlerts(alerts: readonly StopAlert[] | undefined): StopAlert[] {
+function dedupeAlerts(alerts: readonly Partial<StopAlert>[] | undefined): Partial<StopAlert>[] {
   if (!alerts || alerts.length === 0) return [];
   const seen: Record<string, boolean> = {};
-  const out: StopAlert[] = [];
+  const out: Partial<StopAlert>[] = [];
   for (let i = 0; i < alerts.length; i++) {
     const a = alerts[i];
     const header = a.header || '';
@@ -320,16 +301,6 @@ function loadServerData(): void {
   if (tripEl) {
     try { cancelledTrips = JSON.parse(tripEl.textContent || "{}") || {}; } catch (_e) { /* malformed JSON, use default */ }
   }
-  let totalCancelled = 0;
-  for (const rid in cancelledTrips) {
-    totalCancelled += cancelledTrips[rid].length;
-  }
-  if (totalCancelled > 0) {
-    const wrap = document.getElementById("stat-cancellations-wrap");
-    const cancelEl = document.getElementById("stat-cancellations");
-    if (wrap) wrap.style.display = "";
-    if (cancelEl) cancelEl.textContent = String(totalCancelled);
-  }
 
   const noSvcEl = document.getElementById("no-service-routes-data");
   if (noSvcEl && (noSvcEl as HTMLElement).dataset.routes) {
@@ -373,6 +344,7 @@ const layerState: LayerBarState = { buses: true, network: true, timepoints: fals
 
 function initMap(): void {
   TC = ThemeColors();
+  window.addEventListener("theme-changed", function () { TC = ThemeColors(); });
   const el = document.getElementById("transit-map");
   if (!el) return;
 
@@ -401,15 +373,7 @@ function initMap(): void {
   });
 
   // --- Vector tiles via Protomaps (ThunderMapTiles from map-tiles.js) ---
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const tiles = (window as any).ThunderMapTiles();
-  tiles.addTo(map);
-
-  function applyTiles(): void {
-    tiles.swap();
-  }
-
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTiles);
+  window.ThunderMapTiles!().addTo(map);
 
   // Bus layer group
   busLayer = L.layerGroup().addTo(map);
@@ -475,14 +439,6 @@ function initMap(): void {
     // Refresh bus icon sizes for new zoom level
     if (lastVehicles.length > 0) updateMarkers(lastVehicles);
   });
-
-  // Wire up route filter clear button
-  const clearBtn = document.getElementById("route-clear-filter");
-  if (clearBtn) {
-    clearBtn.addEventListener("click", function () {
-      selectRoute(null);
-    });
-  }
 
   // Locate button in header bar
   const locateBtn = document.getElementById("map-locate-btn");
@@ -630,7 +586,6 @@ function handleVehicleData(data: VehiclePayload): void {
 
   lastVehicles = vehicles;
   updateMarkers(vehicles);
-  updateStats(vehicles);
   updateRouteGrid(vehicles);
   updateStopOccupancy(vehicles);
   setStatValue("terminal-bus-count", String(vehicles.filter(function (v) { return !!v.routeId; }).length));
@@ -826,12 +781,12 @@ function busInfoHtml(v: LocalVehicle): string {
     if (v.delay < -60) delay = Math.round(-v.delay / 60) + "m early";
     else if (v.delay > 300) delay = Math.round(v.delay / 60) + "m late";
   }
-  return '<span class="info-route" style="' + routeBadgeStyle(v.routeId, color) + '">' + v.routeId + '</span>' +
-    ' <span class="info-id">#' + v.id + '</span>' +
-    (name ? ' <span class="info-name">' + name + '</span>' : '') +
-    ' <span class="info-detail">' + status + '</span>' +
-    (motion ? ' <span class="info-motion">' + motion + '</span>' : '') +
-    (delay ? ' <span class="info-delay">' + delay + '</span>' : '');
+  return '<span class="info-route" style="' + routeBadgeStyle(v.routeId, color) + '">' + escapeHtml(v.routeId) + '</span>' +
+    ' <span class="info-id">#' + escapeHtml(v.id) + '</span>' +
+    (name ? ' <span class="info-name">' + escapeHtml(name) + '</span>' : '') +
+    ' <span class="info-detail">' + escapeHtml(status) + '</span>' +
+    (motion ? ' <span class="info-motion">' + escapeHtml(motion) + '</span>' : '') +
+    (delay ? ' <span class="info-delay">' + escapeHtml(delay) + '</span>' : '');
 }
 
 function activeBusesAtStop(stopId: string): number {
@@ -847,8 +802,8 @@ function activeBusesAtStop(stopId: string): number {
 }
 
 function stopPredictionsHtml(stopId: string, stopName: string, preds: {route_id: string; route_color: string; minutes_away: number; delay_seconds?: number | null}[]): string {
-  let html = '<span class="info-stop-name">' + stopName + '</span>' +
-    ' <span class="info-id">#' + stopId + '</span>';
+  let html = '<span class="info-stop-name">' + escapeHtml(stopName) + '</span>' +
+    ' <span class="info-id">#' + escapeHtml(stopId) + '</span>';
   const buses = activeBusesAtStop(stopId);
   if (buses > 0) {
     html += ' <span class="info-detail">· ' + buses + ' bus' + (buses === 1 ? '' : 'es') + ' active</span>';
@@ -867,8 +822,8 @@ function stopPredictionsHtml(stopId: string, stopName: string, preds: {route_id:
       if (p.delay_seconds >= 300) minsClass = "info-late";
       else if (p.delay_seconds <= -120) minsClass = "info-early";
     }
-    html += ' <span class="info-route" style="' + routeBadgeStyle(p.route_id, color) + '">' + p.route_id + '</span>' +
-      ' <span class="info-detail">in</span> <span class="' + minsClass + '">' + mins + '</span>';
+    html += ' <span class="info-route" style="' + routeBadgeStyle(p.route_id, color) + '">' + escapeHtml(p.route_id) + '</span>' +
+      ' <span class="info-detail">in</span> <span class="' + minsClass + '">' + escapeHtml(mins) + '</span>';
   }
   if (preds.length === 0) {
     html += ' <span class="info-detail">No upcoming arrivals</span>';
@@ -1017,6 +972,7 @@ function updateMarkers(vehicles: LocalVehicle[]): void {
   for (let i = 0; i < vehicles.length; i++) {
     const v = vehicles[i];
     seen[v.id] = true;
+    busDataById.set(v.id, v);
 
     if (busMarkers[v.id]) {
       tweenMarker(v.id, v.lat, v.lon);
@@ -1026,18 +982,20 @@ function updateMarkers(vehicles: LocalVehicle[]): void {
         icon: busIcon(v.routeId, v.bearing, v.delay, v.status),
         keyboard: false,
       }).addTo(busLayer || map!);
-      (function(vehicle: LocalVehicle) {
-        const vid = vehicle.id, rid = vehicle.routeId;
+      (function (vid: string) {
         busMarkers[vid].on("mouseover", function () {
-          showHover(busInfoHtml(vehicle));
+          const latest = busDataById.get(vid);
+          if (!latest) return;
+          showHover(busInfoHtml(latest));
           if (!selectedRoute) {
-            hoveredRoute = rid;
+            hoveredRoute = latest.routeId;
             restyleRouteLines();
           }
         });
         busMarkers[vid].on("mouseout", function () {
+          const latest = busDataById.get(vid);
           hideHoverDebounced();
-          if (!selectedRoute && hoveredRoute === rid) {
+          if (latest && !selectedRoute && hoveredRoute === latest.routeId) {
             hoveredRoute = null;
             restyleRouteLines();
           }
@@ -1045,10 +1003,12 @@ function updateMarkers(vehicles: LocalVehicle[]): void {
         busMarkers[vid].on("click", function (e: L.LeafletEvent) {
           L.DomEvent.stopPropagation(e as L.LeafletMouseEvent);
           if (isLayerActive("selection")) { clearSelection(); return; }
-          setLayer("selection", busInfoHtml(vehicle));
-          if (selectedRoute !== rid) selectRoute(rid);
+          const latest = busDataById.get(vid);
+          if (!latest) return;
+          setLayer("selection", busInfoHtml(latest));
+          if (selectedRoute !== latest.routeId) selectRoute(latest.routeId);
         });
-      })(v);
+      })(v.id);
     }
   }
 
@@ -1059,32 +1019,9 @@ function updateMarkers(vehicles: LocalVehicle[]): void {
       if (busLayer) busLayer.removeLayer(busMarkers[id]);
       else map!.removeLayer(busMarkers[id]);
       delete busMarkers[id];
+      busDataById.delete(id);
     }
   }
-}
-
-// ---------------------------------------------------------------------------
-// Stats
-// ---------------------------------------------------------------------------
-
-let prevStats: { active?: number; routes?: number } = {};
-
-function updateStats(vehicles: LocalVehicle[]): void {
-  const active = vehicles.filter(function (v) {
-    return v.routeId;
-  });
-  const routes: Record<string, boolean> = {};
-  active.forEach(function (v) {
-    routes[v.routeId] = true;
-  });
-
-  const newActive = active.length;
-  const newRoutes = Object.keys(routes).length;
-
-  // Only update DOM (and trigger aria-live) when values actually change
-  if (prevStats.active !== newActive) setStatValue("stat-active-buses", String(newActive));
-
-  prevStats = { active: newActive, routes: newRoutes };
 }
 
 // ---------------------------------------------------------------------------
@@ -1241,12 +1178,6 @@ function onRoutePillClick(this: HTMLElement, e: Event): void {
 function selectRoute(route: string | null): void {
   selectedRoute = route;
 
-  // Update clear button visibility
-  const clearBtn = document.getElementById("route-clear-filter");
-  if (clearBtn) {
-    clearBtn.style.display = route ? "" : "none";
-  }
-
   // Re-render route grid with new selection state
   updateRouteGrid(lastVehicles);
   highlightTripPills();
@@ -1318,11 +1249,6 @@ function loadRouteSchedule(route: string | null): void {
     .then(function (html) {
       if (scheduleRouteId !== route) return;
       container.innerHTML = html;
-      const badge = container.querySelector('#route-badge') as HTMLElement | null;
-      if (badge) {
-        badge.style.background = badge.dataset.bg || '';
-        badge.style.color = badge.dataset.fg || '';
-      }
       // Inject live bus count into the schedule header
       const counts = getRouteCounts(lastVehicles);
       const busCount = counts[route] || 0;
@@ -1359,43 +1285,6 @@ document.addEventListener('click', function (e: Event) {
   if (!btn) return;
   const target = document.getElementById('route-schedule-inline');
   if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-});
-
-// Day picker: click a day button to reload schedule for that date
-document.addEventListener('click', function (e: Event) {
-  const btn = (e.target as HTMLElement).closest('.route-day-btn') as HTMLElement | null;
-  if (!btn) return;
-  const picker = btn.closest('.route-day-picker') as HTMLElement | null;
-  if (!picker) return;
-  const route = picker.getAttribute('data-route');
-  const date = btn.getAttribute('data-date');
-  if (!route || !date || date === picker.getAttribute('data-current')) return;
-
-  // Update active button immediately
-  const btns = picker.querySelectorAll('.route-day-btn');
-  for (let i = 0; i < btns.length; i++) btns[i].classList.remove('route-day-active');
-  btn.classList.add('route-day-active');
-  picker.setAttribute('data-current', date);
-
-  // Fade out body, swap content, fade back in
-  const body = picker.parentElement?.querySelector('.route-schedule-body') as HTMLElement | null;
-  if (!body) return;
-  body.style.opacity = '0';
-
-  const url = '/transit/route/' + encodeURIComponent(route) + '?partial=schedule&date=' + date;
-  fetch(url)
-    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
-    .then(function (html) {
-      const tmp = document.createElement('div');
-      tmp.innerHTML = html;
-      const inner = tmp.querySelector('.route-schedule-body');
-      body.innerHTML = inner ? inner.innerHTML : html;
-      body.style.opacity = '1';
-    })
-    .catch(function () {
-      body.innerHTML = '<p class="perf-loading">Unable to load schedule.</p>';
-      body.style.opacity = '1';
-    });
 });
 
 // ---------------------------------------------------------------------------
@@ -1550,6 +1439,15 @@ function loadStops(): void {
             isTimepoint: isTP,
           });
 
+          lmMarker.on("click", function (e: L.LeafletEvent) {
+            L.DomEvent.stopPropagation(e as L.LeafletMouseEvent);
+            if (selectedStop && isLayerActive("selection")) {
+              if (s.stop_id === selectedStop.id) { clearSelection(); }
+              else { clickToRoute(selectedStop.id, selectedStop.name, s.stop_id, s.stop_name); }
+              return;
+            }
+            lockStopInfo(s.stop_id, s.stop_name);
+          });
           lmMarker.on("mouseover", function () {
             const el = lmMarker.getElement();
             if (el) el.querySelector('.landmark-circle')?.classList.add('landmark-hover');
@@ -1631,7 +1529,7 @@ function loadStops(): void {
         civicMarker.on("mouseover", function () {
           const el = civicMarker.getElement();
           if (el) el.querySelector('.landmark-circle')?.classList.add('landmark-hover');
-          showHover('<span class="info-stop-name">' + cl.name + '</span>');
+          showHover('<span class="info-stop-name">' + escapeHtml(cl.name) + '</span>');
         });
         civicMarker.on("mouseout", function () {
           const el = civicMarker.getElement();
@@ -1740,7 +1638,7 @@ function updateStopVisibility(): void {
       hubLayer.eachLayer(function (m) {
         const cm = m as L.CircleMarker;
         if (cm.setRadius) {
-          if (!cm.options.interactive && cm.options.weight === 6) {
+          if (!cm.options.interactive && !getMarkerData(cm)) {
             cm.setRadius(r + 4);
           } else {
             const md = getMarkerData(cm);
@@ -1773,10 +1671,9 @@ function updateStopVisibility(): void {
 
 let locationMarker: L.Marker | null = null;
 let locationCircle: L.Circle | null = null;
-let userLatLng: L.LatLng | null = null; // stored for periodic bus distance updates
 
 function onLocateClick(openPlanner?: boolean): void {
-  const btn = document.getElementById("locate-btn") || document.getElementById("map-locate-btn");
+  const btn = document.getElementById("map-locate-btn");
   if (btn) btn.classList.add("locate-btn-loading");
   // Safety net: if iOS stalls the geolocation callback (permission prompt, suspended
   // tab, silent failure), make sure the button can still be tapped again. 12s > the
@@ -1795,7 +1692,7 @@ function onLocateClick(openPlanner?: boolean): void {
         setTimeout(function () { btn.classList.add("locate-fade"); }, 50);
         setTimeout(function () { btn.classList.remove("active", "locate-fade"); }, 1600);
       }
-      userLatLng = L.latLng(pos.coords.latitude, pos.coords.longitude);
+      const userLatLng = L.latLng(pos.coords.latitude, pos.coords.longitude);
       const accuracy = pos.coords.accuracy;
 
       // Place or update the location marker
@@ -1853,7 +1750,6 @@ function onLocateClick(openPlanner?: boolean): void {
           radius: 7, fillColor: TC.statusOk, fillOpacity: 1, color: "white", weight: 2,
         }).addTo(map!);
 
-        updateTripGoBtn();
         openTripPlanner();
         if (!tripTo) {
           setTimeout(function () {
@@ -1919,19 +1815,6 @@ function initTripPlanner(): void {
     });
   }
 
-  const goBtn = document.getElementById("trip-go");
-  if (goBtn) goBtn.addEventListener("click", doTripPlan);
-
-  const randomBtn = document.getElementById("trip-random");
-  if (randomBtn) randomBtn.addEventListener("click", randomTrip);
-
-  // Default time input to now
-  const timeInput = document.getElementById("trip-time") as HTMLInputElement | null;
-  if (timeInput) {
-    const now = new Date();
-    timeInput.value = ("0" + now.getHours()).slice(-2) + ":" + ("0" + now.getMinutes()).slice(-2);
-  }
-
   // Wire search inputs
   wireStopSearch("trip-from", "trip-from-results", function (stop: Stop) {
     selectTripStop("from", stop);
@@ -1951,9 +1834,6 @@ function initTripPlanner(): void {
 
     if (!plan.itineraries || plan.itineraries.length === 0) return;
     drawTripRoute(plan.itineraries[0]);
-
-    const goBtn = document.getElementById("trip-go") as HTMLButtonElement | null;
-    if (goBtn) goBtn.disabled = false;
 
     // Summary bar: wire Edit/Clear buttons
     const summaryBar = document.getElementById("route-summary-bar");
@@ -1994,9 +1874,10 @@ function initTripPlanner(): void {
       });
     }
 
-    // Accordion: wire header toggle + "See route on map" button
+    // Accordion: wire header toggle + "See route on map" button (once)
     const target = detail.target as HTMLElement;
-    if (target.id === "trip-results") {
+    if (target.id === "trip-results" && !target.dataset.wired) {
+      target.dataset.wired = "1";
       target.addEventListener("click", function (ev: Event) {
         const header = (ev.target as HTMLElement).closest(".trip-itin-header") as HTMLElement | null;
         if (header) {
@@ -2065,12 +1946,8 @@ function wireStopSearch(inputId: string, resultsId: string, onSelect: (stop: Sto
     }
     if (inputId === "trip-from") { tripFrom = null; }
     else { tripTo = null; }
-    const goBtn = document.getElementById("trip-go") as HTMLButtonElement | null;
-    if (goBtn) goBtn.disabled = true;
     // Clear locate state when from field is manually edited
     if (inputId === "trip-from") {
-      const locBtn = document.getElementById("locate-btn");
-      if (locBtn) locBtn.classList.remove("trip-locate-active");
       const wrap = input.closest(".trip-search-wrap") as HTMLElement | null;
       if (wrap) wrap.classList.remove("trip-located");
     }
@@ -2306,7 +2183,7 @@ function selectTripStop(which: 'from' | 'to', stop: Stop): void {
   if (stopEl) stopEl.value = stop.stop_id;
 
   map!.flyTo([latlng.lat, latlng.lon], Math.max(map!.getZoom(), 14), { duration: 0.8 });
-  updateTripGoBtn();
+  if (tripFrom && tripTo) doTripPlan();
 
   // Focus the next empty field
   if (which === "to" && !tripFrom) {
@@ -2331,10 +2208,8 @@ function setTripPlannerOpen(open: boolean): void {
 function openTripPlanner(): void {
   setTripPlannerOpen(true);
   hideRouteSummaryBar();
-  // Enable Go button and run search if both endpoints are set (e.g. from click-to-route)
+  // Run search if both endpoints are set (e.g. from click-to-route)
   if (tripFrom && tripTo) {
-    const btn = document.getElementById("trip-go") as HTMLButtonElement | null;
-    if (btn) btn.disabled = false;
     doTripPlan();
   }
 }
@@ -2363,34 +2238,6 @@ function showLocateErrorBar(msg: string): void {
 }
 
 
-function updateTripGoBtn(): void {
-  const btn = document.getElementById("trip-go") as HTMLButtonElement | null;
-  if (btn) btn.disabled = !(tripFrom && tripTo);
-  // Auto-search when both fields are filled
-  if (tripFrom && tripTo) {
-    doTripPlan();
-  }
-}
-
-function randomTrip(): void {
-  if (allStops.length < 2) return;
-  const a = allStops[Math.floor(Math.random() * allStops.length)];
-  let b = a;
-  while (b.stop_id === a.stop_id) {
-    b = allStops[Math.floor(Math.random() * allStops.length)];
-  }
-  selectTripStop("from", a);
-  const fromInput = document.getElementById("trip-from") as HTMLInputElement | null;
-  if (fromInput) fromInput.value = a.stop_name + " #" + a.stop_id;
-  selectTripStop("to", b);
-  const toInput = document.getElementById("trip-to") as HTMLInputElement | null;
-  if (toInput) toInput.value = b.stop_name + " #" + b.stop_id;
-
-  // Open planner and auto-search
-  openTripPlanner();
-  setTimeout(doTripPlan, 50);
-}
-
 function planURL(summary: boolean): string {
   if (!tripFrom || !tripTo) return "";
   let url = PLAN_URL +
@@ -2401,19 +2248,8 @@ function planURL(summary: boolean): string {
   if (tripTo.stopId) url += "&to_stop=" + encodeURIComponent(tripTo.stopId);
   if (summary) url += "&summary=1";
 
-  const timeVal = document.getElementById("trip-time") as HTMLInputElement | null;
-  const modeRadio = document.querySelector('input[name="trip-time-mode"]:checked') as HTMLInputElement | null;
-  const modeVal = modeRadio ? modeRadio.value : "depart";
-  const timeStr = timeVal ? timeVal.value : "";
-
-  if (modeVal === "arrive" && timeStr) {
-    url += "&arrive_by=" + timeStr;
-  } else if (timeStr) {
-    url += "&depart=" + timeStr;
-  } else {
-    const now = new Date();
-    url += "&depart=" + ("0" + now.getHours()).slice(-2) + ":" + ("0" + now.getMinutes()).slice(-2);
-  }
+  const now = new Date();
+  url += "&depart=" + ("0" + now.getHours()).slice(-2) + ":" + ("0" + now.getMinutes()).slice(-2);
   return url;
 }
 
@@ -2757,7 +2593,7 @@ function updateBusesPanel(): void {
   }
 }
 
-function buildCancelRow(rid: string, t: CancelledTrip): HTMLElement {
+function buildCancelRow(rid: string, t: Partial<CancelledTrip>): HTMLElement {
   const color = ROUTE_COLORS[rid] || TC.statusMuted;
   const timeRange = (t.start_time || '') + (t.end_time ? ' \u2013 ' + t.end_time : '');
 
@@ -2862,7 +2698,7 @@ function updateCancelsPanel(): void {
   const el = document.getElementById("terminal-cancels-list");
   if (!el) return;
 
-  type Entry = { rid: string; trip: CancelledTrip };
+  type Entry = { rid: string; trip: Partial<CancelledTrip> };
   const upcoming: Entry[] = [];
   const previous: Entry[] = [];
   for (const rid in cancelledTrips) {

@@ -12,6 +12,8 @@ import (
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
+
+	"thundercitizen/internal/spaces"
 )
 
 func TestSpacesReadBackAndACL(t *testing.T) {
@@ -45,7 +47,7 @@ func TestSpacesReadBackAndACL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := &Spaces{client: client, bucket: "test", publicBase: server.URL + "/test"}
+	store := &Spaces{Client: spaces.NewWithClient(client, "test", server.URL+"/test")}
 	file := filepath.Join(t.TempDir(), "report.csv")
 	if err = os.WriteFile(file, []byte("month,trips\n2026-08,10\n"), 0600); err != nil {
 		t.Fatal(err)

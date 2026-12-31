@@ -187,7 +187,7 @@ var electionCandidateSocials = map[string][]ElectionCandidateSocial{
 	},
 	"Julie Colquhoun": {
 		{Platform: "Facebook", URL: "https://www.facebook.com/share/p/1JvRof1YQx/", Label: "Facebook campaign announcement"},
-		{Platform: "Facebook", URL: "https://www.facebook.com/julie.colquhoun.3?__cft__[0]=AZYC8hVfD4V2wHhIzn9zoUH81aW5ElsfIQjqx_OFlMSomWQ3gvQZk2pdQpuuZ-iTjU2Ea9dKuLEWX4ijOgTzBPU95p0RjHa-yztGxBqLUZHBQzqhb-3CzExSEh_M7LBONWhvYZEO28dzX2sID7AjB7iJ&__tn__=-UC%2CP-R"},
+		{Platform: "Facebook", URL: "https://www.facebook.com/julie.colquhoun.3"},
 	},
 	"Stephanie Danylko": {
 		{Platform: "Facebook", URL: "https://www.facebook.com/profile.php?id=61594374445221"},

@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"thundercitizen/internal/middleware"
 )
 
 // unmatchedKey is the bucket used when chi did not match a route — almost
@@ -44,14 +46,6 @@ func init() {
 	for i := 0; i < numLatencyBuckets; i++ {
 		latencyBuckets[i] = time.Duration(base * math.Pow(ratio, float64(i)))
 	}
-}
-
-// LatencyBucketBounds returns a copy of the upper bounds for the
-// non-overflow buckets. Views use this to render x-axis tick labels.
-func LatencyBucketBounds() []time.Duration {
-	out := make([]time.Duration, numLatencyBuckets)
-	copy(out, latencyBuckets[:])
-	return out
 }
 
 type routeStat struct {
@@ -150,27 +144,6 @@ func Read() Snapshot {
 	return out
 }
 
-// statusWriter mirrors the one in internal/middleware/middleware.go —
-// kept separate so metrics can be imported without pulling the whole
-// middleware package into packages that only need the counter.
-type statusWriter struct {
-	http.ResponseWriter
-	status int
-}
-
-func (w *statusWriter) WriteHeader(code int) {
-	w.status = code
-	w.ResponseWriter.WriteHeader(code)
-}
-
-// Unwrap lets ResponseController reach connection controls through metrics.
-func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-
-// Flush preserves streaming through middleware that uses http.Flusher.
-func (w *statusWriter) Flush() {
-	_ = http.NewResponseController(w.ResponseWriter).Flush()
-}
-
 // Middleware records one observation per request: the matched chi
 // route pattern (or the unmatched bucket) plus the response status
 // class. Must be registered via r.Use. Pre-injects a RouteContext into
@@ -181,7 +154,7 @@ func Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rctx := chi.NewRouteContext()
 		r = r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, rctx))
-		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		sw := middleware.NewStatusWriter(w)
 		start := time.Now()
 		next.ServeHTTP(sw, r)
 		dur := time.Since(start)
@@ -212,9 +185,9 @@ func Middleware(next http.Handler) http.Handler {
 		}
 		s.Total++
 		switch {
-		case sw.status >= 500:
+		case sw.Status() >= 500:
 			s.Err5xx++
-		case sw.status >= 400:
+		case sw.Status() >= 400:
 			s.Err4xx++
 		default:
 			s.OK++

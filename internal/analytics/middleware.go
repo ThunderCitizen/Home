@@ -4,6 +4,8 @@ import (
 	"net"
 	"net/http"
 	"strings"
+
+	"thundercitizen/internal/middleware"
 )
 
 // Track records GET pageviews for human-facing HTML pages. It skips API,
@@ -16,13 +18,13 @@ import (
 func Track(c *Client) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !c.enabled || r.Method != http.MethodGet || !trackablePath(r.URL.Path) {
+			if !c.enabled || r.Method != http.MethodGet || middleware.IsNonPagePath(r.URL.Path) {
 				next.ServeHTTP(w, r)
 				return
 			}
-			sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+			sw := middleware.NewStatusWriter(w)
 			next.ServeHTTP(sw, r)
-			if sw.status >= 400 {
+			if sw.Status() >= 300 {
 				return
 			}
 			// No Ref: /about promises the referer is not logged. Keep
@@ -34,16 +36,6 @@ func Track(c *Client) func(http.Handler) http.Handler {
 			})
 		})
 	}
-}
-
-func trackablePath(p string) bool {
-	if p == "/health" || p == "/version" {
-		return false
-	}
-	if strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/static/") {
-		return false
-	}
-	return true
 }
 
 // clientIP returns the real visitor IP. Caddy sets X-Forwarded-For on
@@ -60,23 +52,3 @@ func clientIP(r *http.Request) string {
 	}
 	return r.RemoteAddr
 }
-
-// statusWriter captures the response status. Mirrors the unexported one in
-// internal/middleware; kept local so this package has no cross-dependency.
-type statusWriter struct {
-	http.ResponseWriter
-	status int
-}
-
-func (w *statusWriter) WriteHeader(code int) {
-	w.status = code
-	w.ResponseWriter.WriteHeader(code)
-}
-
-func (w *statusWriter) Flush() {
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
-}
-
-func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }

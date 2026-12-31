@@ -8,7 +8,6 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -22,7 +21,10 @@ import (
 	"thundercitizen/internal/logger"
 )
 
-var gtfsLog = logger.New("gtfs_loader")
+var (
+	gtfsLog   = logger.New("gtfs_loader")
+	gtfsDirMu sync.Mutex // serializes reads/writes of static/transit/gtfs/
+)
 
 const (
 	gtfsBaseDir = "static/transit/gtfs"
@@ -66,7 +68,7 @@ func LoadStaticGTFS(ctx context.Context, db *pgxpool.Pool) error {
 	// picks bad plans for the per-band metric queries on the next read.
 	for _, t := range []string{
 		"transit.route", "transit.stop", "transit.route_pattern",
-		"transit.route_pattern_stop", "transit.route_baseline",
+		"transit.route_pattern_stop",
 		"transit.trip_catalog", "transit.service_calendar",
 		"transit.scheduled_stop",
 	} {
@@ -279,7 +281,8 @@ func loadStopTimes(ctx context.Context, tx pgx.Tx) error {
 			return fmt.Errorf("reading row: %w", err)
 		}
 		seq, _ := strconv.Atoi(getCol(record, cols, "stop_sequence"))
-		timepoint := getCol(record, cols, "timepoint") == "1"
+		// GTFS spec: omitted/empty timepoint defaults to exact time (true).
+		timepoint := getCol(record, cols, "timepoint") != "0"
 		rows = append(rows, []any{
 			getCol(record, cols, "trip_id"),
 			seq,
@@ -466,33 +469,23 @@ func (g *GTFSRefresher) pollLoop(ctx context.Context) {
 func (g *GTFSRefresher) CheckAndReload(ctx context.Context) error {
 	gtfsLog.Info("checking for GTFS updates")
 
-	client := &http.Client{Timeout: 60 * time.Second}
-	resp, err := client.Get(gtfsURL)
+	body, err := downloadGTFS(ctx)
 	if err != nil {
 		gtfsLog.Error("GTFS download failed", "err", err)
-		return fmt.Errorf("download: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		gtfsLog.Error("GTFS download HTTP error", "status", resp.StatusCode)
-		return fmt.Errorf("download: HTTP %d", resp.StatusCode)
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		gtfsLog.Error("GTFS read failed", "err", err)
-		return fmt.Errorf("read: %w", err)
+		return err
 	}
 
 	hash := fmt.Sprintf("%x", sha256.Sum256(body))
 	stored := g.repo.GetGTFSVersionHash(ctx)
 
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	gtfsDirMu.Lock()
+	defer gtfsDirMu.Unlock()
+
 	if hash == stored {
 		// A fresh container has no GTFS files even though the DB remembers the
 		// feed hash. Restore them and ensure metric history exists as well.
-		g.mu.Lock()
-		defer g.mu.Unlock()
 		if err := archiveUnchangedGTFS(ctx, g.db, body, gtfsBaseDir); err != nil {
 			return err
 		}
@@ -508,9 +501,6 @@ func (g *GTFSRefresher) CheckAndReload(ctx context.Context) error {
 		gtfsLog.Error("GTFS extract failed", "err", err)
 		return fmt.Errorf("extract: %w", err)
 	}
-
-	g.mu.Lock()
-	defer g.mu.Unlock()
 
 	loadCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()

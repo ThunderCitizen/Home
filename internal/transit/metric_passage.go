@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"thundercitizen/internal/transit/chunk"
+	"thundercitizen/internal/transitarchive"
 )
 
 type passageFix struct {
@@ -175,7 +176,7 @@ func RebuildMetricPassages(ctx context.Context, db *pgxpool.Pool, date time.Time
 		return 0, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(23001,($1::date-date '2000-01-01'))`, date); err != nil {
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1,($2::date-date '2000-01-01'))`, transitarchive.LockMetricPassage, date); err != nil {
 		return 0, err
 	}
 	if _, err = tx.Exec(ctx, `DELETE FROM transit.metric_passage WHERE date=$1::date`, date); err != nil {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"strings"
 
+	"thundercitizen/internal/cache"
 	"thundercitizen/internal/httperr"
 	"thundercitizen/internal/logger"
 )
@@ -51,7 +51,7 @@ func HandleUnavailable(ctx context.Context, w http.ResponseWriter, msg string, e
 func PageUnavailable(render func(ctx context.Context, w io.Writer) error) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if skipIntercept(r.URL.Path) {
+			if IsNonPagePath(r.URL.Path) {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -63,13 +63,6 @@ func PageUnavailable(render func(ctx context.Context, w io.Writer) error) func(h
 			next.ServeHTTP(iw, r)
 		})
 	}
-}
-
-func skipIntercept(path string) bool {
-	return strings.HasPrefix(path, "/api/") ||
-		strings.HasPrefix(path, "/static/") ||
-		path == "/health" ||
-		path == "/version"
 }
 
 // unavailWriter intercepts WriteHeader(503) and replaces the response.
@@ -92,7 +85,7 @@ func (w *unavailWriter) WriteHeader(code int) {
 		}
 		h := w.ResponseWriter.Header()
 		h.Set("Content-Type", "text/html; charset=utf-8")
-		h.Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		h.Set("Cache-Control", cache.NoStore)
 		w.ResponseWriter.WriteHeader(code)
 		w.render(w.req.Context(), w.ResponseWriter)
 		return

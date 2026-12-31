@@ -18,12 +18,6 @@ $bp-lg: 1024px;
   @else if $name == 'tight' { @media (max-width: $bp-sm), (orientation: landscape) and (max-height: 500px) { @content; } }
 }
 
-@mixin auto-grid($min-col: 260px, $gap: var(--space-3)) {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax($min-col, 1fr));
-  gap: $gap;
-}
-
 // tint: mix a status/accent color with a surface base via color-mix().
 // Default base is the page background; caller can override for cards/transparent.
 @function tint($color, $amount: 15%, $base: var(--thunder-50)) {
@@ -76,29 +70,6 @@ $bp-lg: 1024px;
 //   overlay, responsive to --badge-fill / --badge-text / --badge-border /
 //   --badge-scanline / --badge-text-shadow / --badge-glow-filter tokens.
 // ==========================================================================
-$badge-hues: (
-  'base':     #fbbf24,
-  'carried':  #4ade80,
-  'lost':     #f87171,
-  'tie':      #fbbf24,
-  'media':    #60a5fa,
-  'term-1':   #facc15,
-  'term-2':   #fb923c,
-  'term-3':   #4ade80,
-  'term-4':   #60a5fa,
-  'term-5':   #c084fc,
-  'term-6':   #d4a574,
-  'term-7':   #e5e7eb,
-  'term-8':   #e5e7eb,
-  'ward-current-river': #60a5fa,
-  'ward-mcintyre':      #4ade80,
-  'ward-mckellar':      #fbbf24,
-  'ward-westfort':      #f87171,
-  'ward-neebing':       #c084fc,
-  'ward-northwood':     #22d3ee,
-  'ward-red-river':     #f472b6,
-);
-
 // Light-mode phosphor: washed-out tinted pill with a crisp phosphor edge
 // (visual language lifted from the ward map — semi-transparent polygon fill
 // with a solid stroke). All solid colors; no runtime opacity.
@@ -109,24 +80,6 @@ $badge-hues: (
   --badge-scanline:    color-mix(in srgb, #{$phosphor} 8%, transparent);
   --badge-text-shadow: none;
   --badge-glow-filter: none;
-}
-
-// Theme-colored accordion chevron. Replaces Pico's default gray chevron with
-// the --accent color via mask-image. Caller positions (inline-block for flex
-// rows, absolute + top:50% for padded blocks). Use together with a rotation
-// rule for the open state: transform: rotate(0).
-@mixin theme-chevron($size: 1rem) {
-  content: '';
-  display: inline-block;
-  width: $size;
-  height: $size;
-  background-image: none;
-  background-color: var(--accent);
-  mask: var(--pico-icon-chevron) center / contain no-repeat;
-  -webkit-mask: var(--pico-icon-chevron) center / contain no-repeat;
-  transform: rotate(-90deg);
-  transition: transform var(--pico-transition);
-  float: none;
 }
 
 // External-link icon — square with arrow escaping top-right (Lucide style).

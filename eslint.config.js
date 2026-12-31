@@ -20,7 +20,7 @@ const sharedRules = {
 };
 
 export default [
-  { ignores: ["web/**/*.cjs", "static/transit/transit-map.js"] },
+  { ignores: ["web/**/*.cjs", "static/transit/transit-map.js", "static/vendor/**"] },
   js.configs.recommended,
   {
     files: ["static/**/*.js"],

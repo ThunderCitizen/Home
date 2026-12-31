@@ -4,21 +4,6 @@
 
 @use "mixins" as *;
 
-// Reusable terminal tokens — extend on any container that needs the VT100 palette
-%term-tokens {
-  --term-bg: #fdf6e3;
-  --term-bg-deep: #eae0c9;
-  --term-fg: #657b83;
-  --term-fg-bright: #586e75;
-  --term-fg-dim: #93a1a1;
-  --term-accent: #859900;
-  --term-accent-bright: #859900;
-  --term-accent-dim: #b0c24a;
-  --term-border: rgba(101, 123, 131, 0.15);
-  --term-glow: none;
-  --term-scanline: rgba(0, 0, 0, 0.02);
-}
-
 // Segmented control shell — the bordered, padded pill that wraps a row of
 // related tab/button children (Info tabs, Layers/Features/Terminals selectors,
 // kiosk action group). Children sit flush with no gap; 1px vertical dividers
@@ -233,5 +218,5 @@ a.badge {
   padding: 0 0.6rem;
   margin: 0;
   box-sizing: border-box;
-  border-radius: var(--radius-xs, 3px);
+  border-radius: var(--radius-xs);
 }

@@ -99,11 +99,11 @@ func LoadStaging(ctx context.Context, tx pgx.Tx, fsys fs.FS, ds Dataset, staging
 
 	colDefs := make([]string, len(header))
 	for i, col := range header {
-		colDefs[i] = fmt.Sprintf(`"%s" text`, col)
+		colDefs[i] = pgx.Identifier{col}.Sanitize() + " text"
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(
 		`CREATE TEMP TABLE %s (%s) ON COMMIT DROP`,
-		stagingTable, strings.Join(colDefs, ", "))); err != nil {
+		pgx.Identifier{stagingTable}.Sanitize(), strings.Join(colDefs, ", "))); err != nil {
 		return nil, fmt.Errorf("create staging table: %w", err)
 	}
 
@@ -134,10 +134,11 @@ func CastExpressions(ctx context.Context, tx pgx.Tx, table string, header []stri
 			continue // column not in target table — ignore it
 		}
 		cols = append(cols, col)
+		ident := pgx.Identifier{col}.Sanitize()
 		if ci.nullable {
-			exprs = append(exprs, fmt.Sprintf(`NULLIF(s."%s", '')::%s`, col, ci.castType))
+			exprs = append(exprs, fmt.Sprintf(`NULLIF(s.%s, '')::%s`, ident, ci.castType))
 		} else {
-			exprs = append(exprs, fmt.Sprintf(`s."%s"::%s`, col, ci.castType))
+			exprs = append(exprs, fmt.Sprintf(`s.%s::%s`, ident, ci.castType))
 		}
 	}
 	return cols, exprs, nil
@@ -166,7 +167,7 @@ func UpsertFromStaging(ctx context.Context, tx pgx.Tx, table, stagingTable strin
 			if keySet[c] {
 				continue
 			}
-			setClauses = append(setClauses, fmt.Sprintf(`"%s" = EXCLUDED."%s"`, c, c))
+			setClauses = append(setClauses, fmt.Sprintf(`%s = EXCLUDED.%s`, pgx.Identifier{c}.Sanitize(), pgx.Identifier{c}.Sanitize()))
 		}
 		if len(setClauses) == 0 {
 			conflict = fmt.Sprintf("ON CONFLICT (%s) DO NOTHING", quotedCols(conflictKeys))
@@ -178,7 +179,7 @@ func UpsertFromStaging(ctx context.Context, tx pgx.Tx, table, stagingTable strin
 
 	_, err = tx.Exec(ctx, fmt.Sprintf(
 		`INSERT INTO %s (%s) SELECT %s FROM %s s %s`,
-		table, colList, strings.Join(casts, ", "), stagingTable, conflict))
+		pgx.Identifier{table}.Sanitize(), colList, strings.Join(casts, ", "), pgx.Identifier{stagingTable}.Sanitize(), conflict))
 	if err != nil {
 		return fmt.Errorf("INSERT INTO %s: %w", table, err)
 	}
@@ -193,14 +194,15 @@ func DeleteMissingFromStaging(ctx context.Context, tx pgx.Tx, table, stagingTabl
 	}
 	clauses := make([]string, 0, len(keys))
 	for _, key := range keys {
-		clauses = append(clauses, fmt.Sprintf(`t."%[1]s"::text = s."%[1]s"`, key))
+		ident := pgx.Identifier{key}.Sanitize()
+		clauses = append(clauses, fmt.Sprintf(`t.%s::text = s.%s`, ident, ident))
 	}
 	_, err := tx.Exec(ctx, fmt.Sprintf(
 		`DELETE FROM %s t
 		 WHERE NOT EXISTS (
 		   SELECT 1 FROM %s s WHERE %s
 		 )`,
-		table, stagingTable, strings.Join(clauses, " AND ")))
+		pgx.Identifier{table}.Sanitize(), pgx.Identifier{stagingTable}.Sanitize(), strings.Join(clauses, " AND ")))
 	if err != nil {
 		return fmt.Errorf("DELETE missing FROM %s: %w", table, err)
 	}
@@ -210,13 +212,7 @@ func DeleteMissingFromStaging(ctx context.Context, tx pgx.Tx, table, stagingTabl
 func quotedCols(header []string) string {
 	parts := make([]string, len(header))
 	for i, c := range header {
-		parts[i] = fmt.Sprintf(`"%s"`, c)
+		parts[i] = pgx.Identifier{c}.Sanitize()
 	}
 	return strings.Join(parts, ", ")
-}
-
-// ExtractToTSV is a helper that runs a query and writes the results to
-// outDir/file as a TSV. Returns row count and SHA-256 hash.
-func ExtractToTSV(ctx context.Context, pool *pgxpool.Pool, outDir, file, query string, columns []string) (int, string, error) {
-	return runExtractQuery(ctx, pool, outDir, file, query, columns)
 }

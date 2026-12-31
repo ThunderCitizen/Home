@@ -9,11 +9,10 @@ import (
 
 // CouncilTerm holds all council data for a single election cycle.
 type CouncilTerm struct {
-	Mayor    models.Councillor
-	AtLarge  []models.Councillor
-	Ward     []models.Councillor
-	KeyVotes []models.KeyVote
-	Stats    models.CouncilStats
+	Mayor   models.Councillor
+	AtLarge []models.Councillor
+	Ward    []models.Councillor
+	Stats   models.CouncilStats
 }
 
 // DefaultTerm is the election year shown by default.
@@ -22,11 +21,6 @@ const DefaultTerm = 2026
 // TermRange returns the hyphenated term key for a given election year (e.g. "2022-2026").
 func TermRange(year int) string {
 	return fmt.Sprintf("%d-%d", year, year+4)
-}
-
-// ElectionLabel returns the display label for an election year (e.g. "2022–2026").
-func ElectionLabel(year int) string {
-	return electionLabels[year]
 }
 
 // ElectionLabels returns the label map for all available terms.
@@ -55,15 +49,6 @@ var electionLabels = map[int]string{
 	2014: "2014–2018",
 	2010: "2010–2014",
 }
-
-// Backward-compatible accessors for current term.
-var (
-	Mayor              = CouncilByTerm[DefaultTerm].Mayor
-	AtLargeCouncillors = CouncilByTerm[DefaultTerm].AtLarge
-	WardCouncillors    = CouncilByTerm[DefaultTerm].Ward
-	KeyVotes           = CouncilByTerm[DefaultTerm].KeyVotes
-	CouncilStats       = CouncilByTerm[DefaultTerm].Stats
-)
 
 // CouncilByTerm maps election year -> council data.
 var CouncilByTerm = map[int]CouncilTerm{
@@ -321,12 +306,6 @@ var CouncilByTerm = map[int]CouncilTerm{
 				Type:         models.CouncillorTypeWard,
 			},
 		},
-		KeyVotes: []models.KeyVote{
-			{Issue: "Police Budget (9.1% increase)", Result: "Passed", Vote: "7-6", MediaURL: "https://www.tbnewswatch.com/local-news/police-service-proposes-91-per-cent-budget-increase-11646061"},
-			{Issue: "Shelter Village Site (Miles St)", Result: "Reversed", Vote: "-", MediaURL: "https://www.tbnewswatch.com/local-news/miles-street-moved-forward-as-a-temporary-village-site-10943699"},
-			{Issue: "Advisory Committees Dissolution", Result: "Passed", Vote: "9-4", MediaURL: "https://www.tbnewswatch.com/local-news/council-passes-governance-changes-10857571"},
-			{Issue: "Strong Mayor Powers", Result: "Council opposed", Vote: "9-4", MediaURL: "https://www.tbnewswatch.com/local-news/council-rejects-boshcoffs-ask-for-strong-mayor-support-7566107"},
-		},
 		Stats: models.CouncilStats{
 			MayorSalary:        "$95,000 -> $100,941",
 			CouncillorSalary:   "$31,000 -> $33,183",
@@ -363,11 +342,6 @@ var CouncilByTerm = map[int]CouncilTerm{
 			{Name: "Cody Fraser", Position: "Neebing", Term: "1st term", Summary: "Lawyer practising at Cheadles LLP in Thunder Bay. Defeated long-serving incumbent Linda Rydholm to win the Neebing ward seat in 2018. Did not seek re-election in 2022.", ShortSummary: "Lawyer and first-term Neebing ward representative.", Type: models.CouncillorTypeWard},
 			{Name: "Shelby Ch'ng", Position: "Northwood", Term: "2nd term", Summary: "Honours Political Science graduate from Lakehead University who owned Unveiled Bridal in Thunder Bay's South Core. Won the 2019 Wheels of Change Community Champion of the Year award for active transportation advocacy. Previously served as at-large councillor in the 2014–2018 term.", ShortSummary: "Active transportation advocate and small business owner.", Photo: "chng.jpg", Type: models.CouncillorTypeWard},
 			{Name: "Brian McKinnon", Position: "Red River", Term: "2nd term", Summary: "Retired educator with a long career in the Thunder Bay school system. Community safety advocate who previously served as at-large councillor in the 2014–2018 term before representing Red River ward.", ShortSummary: "Retired educator focused on community safety.", Photo: "mckinnon.jpg", Type: models.CouncillorTypeWard},
-		},
-		KeyVotes: []models.KeyVote{
-			{Issue: "Event Centre (downtown arena)", Result: "Passed", Vote: "8-5", MediaURL: "https://www.tbnewswatch.com/local-news/a-live-update-of-tonights-special-event-centre-session-of-city-council-400679"},
-			{Issue: "COVID-19 Emergency Declaration", Result: "Declared", Vote: "-", MediaURL: "https://www.tbnewswatch.com/local-news/mayor-declares-state-of-emergency-2277427"},
-			{Issue: "Supervised Consumption Site", Result: "Council supported", Vote: "8-5"},
 		},
 		Stats: models.CouncilStats{
 			MayorSalary:        "$89,000 -> $95,000",
@@ -408,10 +382,6 @@ var CouncilByTerm = map[int]CouncilTerm{
 			{Name: "Frank Iozzo", Position: "Northwood", Term: "5th term", Summary: "Long-serving Northwood ward representative.", ShortSummary: "Long-serving Northwood representative.", Type: models.CouncillorTypeWard},
 			{Name: "Larry Hebert", Position: "Red River", Term: "6th term", Summary: "Served more than 20 years as General Manager of Thunder Bay Hydro before entering politics. A dedicated sports community builder who helped bring the World Junior Baseball Championship (2010) and U18 Baseball World Cup (2017) to Thunder Bay.", ShortSummary: "Former Thunder Bay Hydro GM, sports community builder.", Photo: "hebert.jpg", Type: models.CouncillorTypeWard},
 		},
-		KeyVotes: []models.KeyVote{
-			{Issue: "Waterfront Development Phase 2", Result: "Passed", Vote: "10-3", MediaURL: "https://www.cbc.ca/news/canada/thunder-bay/thunder-bay-waterfront-plan-gets-council-approval-but-not-without-debate-1.3238234"},
-			{Issue: "New Police Headquarters", Result: "Passed", Vote: "8-5"},
-		},
 		Stats: models.CouncilStats{
 			MayorSalary:        "$82,000 -> $89,000",
 			CouncillorSalary:   "$27,000 -> $29,000",
@@ -450,10 +420,6 @@ var CouncilByTerm = map[int]CouncilTerm{
 			// TODO: verify Frank Iozzo — no public records found for this councillor
 			{Name: "Frank Iozzo", Position: "Northwood", Term: "4th term", Summary: "Veteran Northwood ward representative.", ShortSummary: "Veteran Northwood representative.", Type: models.CouncillorTypeWard},
 			{Name: "Larry Hebert", Position: "Red River", Term: "5th term", Summary: "Served more than 20 years as General Manager of Thunder Bay Hydro. A lifelong Fort William native who starred in basketball at Fort William Collegiate and later helped bring international baseball championships to Thunder Bay.", ShortSummary: "Former Thunder Bay Hydro GM, sports community builder.", Photo: "hebert.jpg", Type: models.CouncillorTypeWard},
-		},
-		KeyVotes: []models.KeyVote{
-			{Issue: "Prince Arthur's Landing Waterfront", Result: "Passed", Vote: "9-4"},
-			{Issue: "Thunder Bay Expressway Widening", Result: "Deferred", Vote: "-"},
 		},
 		Stats: models.CouncilStats{
 			MayorSalary:      "$83,921",

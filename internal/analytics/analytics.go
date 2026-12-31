@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"time"
 
@@ -118,9 +119,11 @@ func (c *Client) Run(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
-			// Drain anything already queued, then a final flush, so
-			// hits enqueued during shutdown aren't lost.
-			for {
+			// Drain anything already queued, then a final flush, bounded
+			// so an unreachable GoatCounter cannot block shutdown past
+			// Docker's stop grace period.
+			deadline := time.Now().Add(10 * time.Second)
+			for time.Now().Before(deadline) {
 				select {
 				case h := <-c.ch:
 					batch = append(batch, h)
@@ -132,6 +135,7 @@ func (c *Client) Run(ctx context.Context) {
 					return
 				}
 			}
+			return
 		case h := <-c.ch:
 			batch = append(batch, h)
 			if len(batch) >= batchMax {
@@ -169,7 +173,10 @@ func (c *Client) send(batch []hit) {
 		log.Warn("analytics post failed", "err", err, "n", len(batch))
 		return
 	}
-	defer resp.Body.Close()
+	defer func() {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+	}()
 	if resp.StatusCode >= 300 {
 		log.Warn("analytics post rejected", "status", resp.StatusCode, "n", len(batch))
 	}

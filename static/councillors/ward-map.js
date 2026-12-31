@@ -64,13 +64,14 @@
   function wardInfoHtml(name) {
     const color = WARD_COLORS[name] || tc.statusMuted;
     const councillor = WARD_COUNCILLORS[name];
+    const esc = window.escapeHtml;
     let html =
-      '<span class="info-route" style="background:' + color + '">' + name + '</span>' +
-      '<span class="info-name">' + name + ' Ward</span>';
+      '<span class="info-route" style="background:' + esc(color) + '">' + esc(name) + '</span>' +
+      '<span class="info-name">' + esc(name) + ' Ward</span>';
     if (councillor) {
       html +=
         '<span class="info-sep" aria-hidden="true">—</span>' +
-        '<span class="info-detail">' + councillor + '</span>';
+        '<span class="info-detail">' + esc(councillor) + '</span>';
     }
     return html;
   }
@@ -91,6 +92,7 @@
     layerBar.addEventListener("click", function () {
       wardsVisible = !wardsVisible;
       layerBar.classList.toggle("active", wardsVisible);
+      layerBar.setAttribute("aria-pressed", String(wardsVisible));
       if (geojsonLayer) {
         if (wardsVisible) {
           geojsonLayer.addTo(map);
@@ -158,7 +160,8 @@
             setLayer("selection", wardInfoHtml(name));
           });
         },
-      }).addTo(map);
+      });
+      if (wardsVisible) geojsonLayer.addTo(map);
 
       map.fitBounds(geojsonLayer.getBounds(), { padding: [10, 10] });
 

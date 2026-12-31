@@ -6,10 +6,23 @@ import (
 	"encoding/hex"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
+	"thundercitizen/internal/cache"
 	"thundercitizen/internal/logger"
 )
+
+// IsNonPagePath reports whether path is a non-HTML-page endpoint (APIs,
+// static assets, health/version probes, internal OG renderer). Shared by
+// PageUnavailable, analytics tracking, and the 404 suggestion registry.
+func IsNonPagePath(path string) bool {
+	return path == "/health" ||
+		path == "/version" ||
+		path == "/og/render" ||
+		strings.HasPrefix(path, "/api/") ||
+		strings.HasPrefix(path, "/static/")
+}
 
 var baseLog = logger.New("http")
 
@@ -41,19 +54,19 @@ func newRequestID() string {
 func RequestLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		sw := &statusWriter{ResponseWriter: w, status: 200}
+		sw := NewStatusWriter(w)
 		next.ServeHTTP(sw, r)
 		l := logger.FromContext(r.Context())
 		attrs := []any{
 			"method", r.Method,
 			"path", r.URL.Path,
-			"status", sw.status,
+			"status", sw.Status(),
 			"duration", time.Since(start),
 		}
 		switch {
-		case sw.status >= 500:
+		case sw.Status() >= 500:
 			l.Error("request", attrs...)
-		case sw.status >= 400:
+		case sw.Status() >= 400:
 			l.Warn("request", attrs...)
 		default:
 			l.Info("request", attrs...)
@@ -68,12 +81,16 @@ func Recoverer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if err := recover(); err != nil {
+				if err == http.ErrAbortHandler {
+					panic(err)
+				}
 				logger.FromContext(r.Context()).Error("panic recovered",
 					"err", err,
 					"method", r.Method,
 					"path", r.URL.Path,
 					"stack", string(debug.Stack()),
 				)
+				w.Header().Set("Cache-Control", cache.NoStore)
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusInternalServerError)
 				w.Write([]byte(`{"error":"internal server error","code":500}`))
@@ -148,7 +165,7 @@ func (w *noCacheWriter) stampNoCache() {
 		return
 	}
 	h := w.Header()
-	h.Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+	h.Set("Cache-Control", cache.NoStore+", max-age=0")
 	h.Set("Pragma", "no-cache")
 	h.Set("Expires", "0")
 	w.stamped = true
@@ -179,19 +196,40 @@ func (w *noCacheWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
 
-// statusWriter wraps ResponseWriter to capture the status code.
-type statusWriter struct {
+// StatusWriter wraps http.ResponseWriter to capture the first written status
+// code while preserving http.Flusher and http.ResponseController access.
+type StatusWriter struct {
 	http.ResponseWriter
-	status int
+	status      int
+	wroteHeader bool
 }
 
-func (w *statusWriter) WriteHeader(code int) {
+// NewStatusWriter returns a StatusWriter defaulting to 200 OK.
+func NewStatusWriter(w http.ResponseWriter) *StatusWriter {
+	return &StatusWriter{ResponseWriter: w, status: http.StatusOK}
+}
+
+// Status returns the captured HTTP status code.
+func (w *StatusWriter) Status() int { return w.status }
+
+func (w *StatusWriter) WriteHeader(code int) {
+	if w.wroteHeader {
+		return
+	}
 	w.status = code
+	w.wroteHeader = true
 	w.ResponseWriter.WriteHeader(code)
 }
 
+func (w *StatusWriter) Write(b []byte) (int, error) {
+	if !w.wroteHeader {
+		w.wroteHeader = true
+	}
+	return w.ResponseWriter.Write(b)
+}
+
 // Flush implements http.Flusher for SSE support.
-func (w *statusWriter) Flush() {
+func (w *StatusWriter) Flush() {
 	if f, ok := w.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
 	}
@@ -200,6 +238,6 @@ func (w *statusWriter) Flush() {
 // Unwrap exposes the wrapped ResponseWriter so helpers like
 // http.NewResponseController can reach the underlying connection
 // (used by the SSE handler to clear the server's write deadline).
-func (w *statusWriter) Unwrap() http.ResponseWriter {
+func (w *StatusWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }

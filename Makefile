@@ -41,8 +41,10 @@ migrate-down:
 	migrate -path migrations -database "$(DATABASE_URL)" down
 
 # Build every CLI tool into bin/ (gitignored). One command, one place.
-# Produces: bin/server, bin/fetcher, bin/summarize, bin/auditbudget,
-# bin/buildshapes, bin/gentstypes, bin/perftest, bin/muni.
+# Produces binaries for every package under ./cmd/... (server, fetcher,
+# summarize, auditbudget, bizdir, buildshapes, gentstypes, muni, ogshot,
+# perftest, seedtransit, transitarchive, transitmetrics, transitprepare,
+# transitreports).
 #
 # Uses a sentinel file (bin/.built) for make incrementality. Re-runs only
 # when any tracked Go or SQL source changes; Go's own build cache then
@@ -90,13 +92,9 @@ clean:
 	rm -f static/css/style.css.map
 	rm -rf node_modules
 
-# Run all tests (unit + integration)
+# Run all tests
 test: generate
 	go test ./...
-
-# Run integration tests only (requires Postgres)
-test-integration:
-	go test ./integration/ -v -count=1
 
 # Run accessibility tests (unit; requires running server for view tests)
 test-a11y: generate

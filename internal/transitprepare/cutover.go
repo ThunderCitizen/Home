@@ -76,6 +76,9 @@ func Cutover(ctx context.Context, conn *pgx.Conn, monthCloseSQL string) error {
 			names = append(names, ident("transit", table.Name))
 		}
 	}
+	if len(names) == 0 {
+		return nil
+	}
 	if _, err = tx.Exec(ctx, "LOCK TABLE "+strings.Join(names, ",")+" IN ACCESS EXCLUSIVE MODE"); err != nil {
 		return err
 	}

@@ -1,11 +1,13 @@
 package transit
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/sync/errgroup"
 
 	"thundercitizen/internal/httperr"
@@ -206,13 +208,13 @@ func (h *Handler) routePage(w http.ResponseWriter, r *http.Request) {
 
 	// Fast path: schedule-body only needs schedule + timetable, skip metrics
 	if partial == "schedule-body" {
-		date := ServiceDate()
-		if !schedDate.IsZero() {
-			date = schedDate
-		}
 		info, err := h.svc.RouteInfo(r.Context(), routeID)
 		if err != nil {
-			http.NotFound(w, r)
+			if errors.Is(err, pgx.ErrNoRows) {
+				http.NotFound(w, r)
+				return
+			}
+			httperr.Internal(w, err)
 			return
 		}
 		tp, err := h.svc.RouteTimepointSchedule(r.Context(), routeID, date)
@@ -231,13 +233,13 @@ func (h *Handler) routePage(w http.ResponseWriter, r *http.Request) {
 
 	// Fast path for schedule partials — only need schedule + timetable, skip metrics.
 	if partial == "1" || partial == "schedule" || partial == "schedule-today" {
-		date := ServiceDate()
-		if partial != "schedule-today" && !schedDate.IsZero() {
-			date = schedDate
-		}
 		info, err := h.svc.RouteInfo(r.Context(), routeID)
 		if err != nil {
-			http.NotFound(w, r)
+			if errors.Is(err, pgx.ErrNoRows) {
+				http.NotFound(w, r)
+				return
+			}
+			httperr.Internal(w, err)
 			return
 		}
 		tp, err := h.svc.RouteTimepointSchedule(r.Context(), routeID, date)

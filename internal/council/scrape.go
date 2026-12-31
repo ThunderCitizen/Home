@@ -2,6 +2,7 @@ package council
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -45,7 +46,7 @@ type meetingLink struct {
 
 // ListMeetings fetches all City Council meetings from the eSCRIBE API.
 // Returns only meetings that have a PostMinutes PDF link.
-func ListMeetings() ([]Meeting, error) {
+func ListMeetings(ctx context.Context) ([]Meeting, error) {
 	var all []Meeting
 
 	for page := 1; ; page++ {
@@ -57,7 +58,7 @@ func ListMeetings() ([]Meeting, error) {
 			return nil, fmt.Errorf("marshaling request: %w", err)
 		}
 
-		req, err := http.NewRequest("POST", baseURL+"/MeetingsCalendarView.aspx/PastMeetings", bytes.NewReader(body))
+		req, err := http.NewRequestWithContext(ctx, "POST", baseURL+"/MeetingsCalendarView.aspx/PastMeetings", bytes.NewReader(body))
 		if err != nil {
 			return nil, fmt.Errorf("creating request: %w", err)
 		}
@@ -83,6 +84,9 @@ func ListMeetings() ([]Meeting, error) {
 			return nil, fmt.Errorf("parsing page %d: %w", page, err)
 		}
 
+		if len(result.D.Meetings) == 0 {
+			break
+		}
 		for _, m := range result.D.Meetings {
 			mtg := convertMeeting(m)
 			if mtg.MinutesURL != "" {
@@ -95,7 +99,11 @@ func ListMeetings() ([]Meeting, error) {
 			break
 		}
 
-		time.Sleep(200 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
 	}
 
 	return all, nil
@@ -132,14 +140,18 @@ func convertMeeting(m apiMeeting) Meeting {
 // DownloadPDF downloads a minutes PDF to destDir.
 // Skips if the file already exists (idempotent).
 // Returns the full path to the downloaded file.
-func DownloadPDF(url, destDir, filename string) (string, error) {
+func DownloadPDF(ctx context.Context, url, destDir, filename string) (string, error) {
 	destPath := filepath.Join(destDir, filename)
 
 	if _, err := os.Stat(destPath); err == nil {
 		return destPath, nil // already exists
 	}
 
-	resp, err := httpClient.Get(url)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return "", fmt.Errorf("downloading %s: %w", filename, err)
+	}
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("downloading %s: %w", filename, err)
 	}

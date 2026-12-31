@@ -124,24 +124,18 @@ print(match[0]['id'] if match else '')
     info "DO provisions a Let's Encrypt cert automatically once DNS propagates."
     info "verify with: dig CNAME ${CDN_DOMAIN}"
 
-    # 4. Upload initial patches if tool available
-    if command -v s3cmd &>/dev/null || command -v aws &>/dev/null; then
-        log "uploading initial patches"
-        ./scripts/apply.sh
-    else
-        log "skipping upload — install s3cmd or aws CLI, then run:"
-        info "./scripts/apply.sh"
-    fi
+    # 4. Remind about curated muni bundle publishing
+    log "curated data bundles"
+    info "run 'make muni-publish' to extract, sign, and upload the latest muni bundle"
 
     log "done"
-    info "production URL: https://${CDN_DOMAIN}/patches.zip"
-    info "server reads this by default when ENVIRONMENT=production"
+    info "production CDN: https://${CDN_DOMAIN}/"
 }
 
 # --- upload-patches ---
 
 cmd_upload_patches() {
-    exec ./scripts/apply.sh "$@"
+    die "patches.zip / scripts/apply.sh was replaced by signed muni bundles — run 'make muni-publish' instead"
 }
 
 # --- dispatch ---

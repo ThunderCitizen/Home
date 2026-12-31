@@ -63,5 +63,5 @@ func main() {
 		}
 		log.Printf("wrote %s (%d KB)", p, len(png)/1024)
 	}
-	log.Printf("done — %d files, 1200x630 @2x", len(targets))
+	log.Printf("done — %d files, 1200x630", len(targets))
 }

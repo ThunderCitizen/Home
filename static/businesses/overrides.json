@@ -16,6 +16,13 @@
       "website": "https://www.superiorhema.com/"
     },
     {
+      "name": "Aurix Technologies",
+      "category": "Tech & Media",
+      "subcategory": "software_development",
+      "phone": "(807) 357-1096",
+      "website": "https://aurixtechnologies.com/"
+    },
+    {
       "name": "Autumnwood Counseling",
       "category": "Counselling & Mental Health",
       "subcategory": "counseling",
@@ -167,6 +174,14 @@
     }
   ],
   "reclassify": [
+    {
+      "name": "Smart Modular Canada",
+      "address": "24 Haniak",
+      "closed": true,
+      "closed_note": "Closed Dec 2026",
+      "closed_url": "https://www.tbnewswatch.com/local-news/smart-modular-canada-closes-doors-13149948",
+      "reason": "Ceased operations Dec 2026 and transitioned to a licensed insolvency trustee; kept on directory temporarily with closed notice and TBnewswatch article link"
+    },
     {
       "name": "Newfie's Pub",
       "address": "513 Victoria",

@@ -3,7 +3,6 @@ package views
 import (
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 
 	"thundercitizen/internal/assets"
@@ -383,20 +382,6 @@ func buildCategoryGroups(cats []businesses.FacetCount) []CategoryGroup {
 		filtered = append(filtered, g)
 	}
 	return filtered
-}
-
-func formatCommas(n int) string {
-	s := strconv.Itoa(n)
-	if len(s) <= 3 {
-		return s
-	}
-	var out []string
-	for len(s) > 3 {
-		out = append([]string{s[len(s)-3:]}, out...)
-		s = s[:len(s)-3]
-	}
-	out = append([]string{s}, out...)
-	return strings.Join(out, ",")
 }
 
 // BuildBusinessesViewModel maps the directory summary into a template-ready view model.

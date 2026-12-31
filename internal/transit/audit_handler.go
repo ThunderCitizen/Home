@@ -1,10 +1,12 @@
 package transit
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"thundercitizen/internal/cache"
 	"thundercitizen/internal/httperr"
@@ -26,7 +28,7 @@ func (h *Handler) auditIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", cache.Live)
 	if h.render.AuditIndex == nil {
-		httperr.Internal(w, nil)
+		httperr.Internal(w, errors.New("audit index renderer not configured"))
 		return
 	}
 	h.render.AuditIndex(vm)(r.Context(), w)
@@ -55,7 +57,11 @@ func (h *Handler) auditRoute(w http.ResponseWriter, r *http.Request) {
 
 	info, err := h.svc.RouteInfo(r.Context(), routeID)
 	if err != nil {
-		http.NotFound(w, r)
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		httperr.Internal(w, err)
 		return
 	}
 
@@ -77,7 +83,7 @@ func (h *Handler) auditRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", cache.Live)
 	if h.render.AuditRoute == nil {
-		httperr.Internal(w, nil)
+		httperr.Internal(w, errors.New("audit route renderer not configured"))
 		return
 	}
 	h.render.AuditRoute(vm)(r.Context(), w)

@@ -3,6 +3,7 @@ package transit
 import (
 	"context"
 	"fmt"
+	"math"
 	"sort"
 	"time"
 
@@ -28,22 +29,7 @@ type DelayPercentileBucket struct {
 	Count      int       `json:"count"`
 }
 
-// DayPercentiles returns delay percentile curves for the last 24 hours,
-// bucketed into 30-minute intervals from transit.stop_delay.
-func DayPercentiles(ctx context.Context, db *pgxpool.Pool) ([]DelayPercentileBucket, error) {
-	return NewRepo(db).DayPercentiles(ctx)
-}
-
-// DaySnapshots returns 5-min snapshots for the last 24 hours,
-// derived from raw event tables.
-func DaySnapshots(ctx context.Context, db *pgxpool.Pool) ([]TransitSnapshot, error) {
-	return NewRepo(db).DaySnapshots(ctx)
-}
-
-// WeekSummary returns daily aggregates for the last 7 days, derived from raw events.
-func WeekSummary(ctx context.Context, db *pgxpool.Pool) ([]DaySummary, error) {
-	return NewRepo(db).WeekSummary(ctx)
-}
+// DelayPercentileBucket is one 30-minute delay percentile sample.
 
 // NoServiceRoutes returns route IDs that have zero scheduled trips today.
 func NoServiceRoutes(ctx context.Context, db *pgxpool.Pool, date time.Time) ([]string, error) {
@@ -140,11 +126,6 @@ type ActiveAlert struct {
 	AffectedStops  []string
 }
 
-// CurrentAlerts returns alerts present in the most recent feed poll.
-func CurrentAlerts(ctx context.Context, db *pgxpool.Pool) ([]ActiveAlert, error) {
-	return NewRepo(db).CurrentAlerts(ctx)
-}
-
 // RouteInfo holds display info for a route.
 type RouteInfo struct {
 	RouteID   string
@@ -152,11 +133,6 @@ type RouteInfo struct {
 	LongName  string
 	Color     string
 	TextColor string
-}
-
-// CancelledRoutes returns route IDs with cancellations in the most recent feed poll.
-func CancelledRoutes(ctx context.Context, db *pgxpool.Pool) ([]string, error) {
-	return NewRepo(db).CancelledRoutes(ctx)
 }
 
 // CancelledTrip holds details about a single cancelled trip.
@@ -181,170 +157,6 @@ type CancelIncident struct {
 	BlockRoutes []string // other routes affected by the same block interruption
 }
 
-// CancelIncidents groups consecutive cancelled trips on the same route by
-// walking the actual schedule. If the next scheduled trip on a route ran,
-// the streak breaks and a new incident starts.
-func CancelIncidents(ctx context.Context, db *pgxpool.Pool) ([]CancelIncident, error) {
-	today := Now()
-	todayDate := ServiceDate()
-	nowMin := today.Hour()*60 + today.Minute()
-
-	// Get all scheduled trips today with cancellation status + lead time + block.
-	rows, err := db.Query(ctx, `
-		WITH today_trips AS (
-			SELECT tc.trip_id, tc.route_id, tc.headsign, tc.block_id,
-			       tc.scheduled_first_dep_time AS start_time
-			FROM transit.trip_catalog tc
-			JOIN transit.service_calendar sc ON sc.service_id = tc.service_id
-			WHERE sc.date = $1
-		),
-		cancelled AS (
-			SELECT DISTINCT trip_id
-			FROM transit.cancellation
-			WHERE feed_timestamp = (SELECT MAX(feed_timestamp) FROM transit.cancellation)
-		),
-		first_seen AS (
-			SELECT ec.trip_id,
-				EXTRACT(HOUR FROM (MIN(ec.feed_timestamp) AT TIME ZONE 'America/Thunder_Bay')::time)::int * 60 +
-				EXTRACT(MINUTE FROM (MIN(ec.feed_timestamp) AT TIME ZONE 'America/Thunder_Bay')::time)::int AS seen_min
-			FROM transit.cancellation ec
-			JOIN cancelled c ON c.trip_id = ec.trip_id
-			GROUP BY ec.trip_id
-		)
-		SELECT tt.route_id, tt.trip_id, tt.start_time, tt.headsign,
-		       CASE WHEN c.trip_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_cancelled,
-		       fs.seen_min,
-		       tt.block_id
-		FROM today_trips tt
-		LEFT JOIN cancelled c ON c.trip_id = tt.trip_id
-		LEFT JOIN first_seen fs ON fs.trip_id = tt.trip_id
-		ORDER BY tt.route_id, tt.start_time
-	`, todayDate)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	// Group rows by (route, headsign) so we don't mix directions.
-	type tripRow struct {
-		routeID, tripID, startTime, headsign, blockID string
-		cancelled                                     bool
-		seenMin                                       *int
-	}
-	type dirKey struct{ route, headsign string }
-	dirTrips := map[dirKey][]tripRow{}
-	var dirOrder []dirKey
-
-	for rows.Next() {
-		var tr tripRow
-		if err := rows.Scan(&tr.routeID, &tr.tripID, &tr.startTime, &tr.headsign, &tr.cancelled, &tr.seenMin, &tr.blockID); err != nil {
-			return nil, err
-		}
-		tr.startTime = trimTime(tr.startTime)
-		dk := dirKey{tr.routeID, tr.headsign}
-		if _, ok := dirTrips[dk]; !ok {
-			dirOrder = append(dirOrder, dk)
-		}
-		dirTrips[dk] = append(dirTrips[dk], tr)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	// Walk each direction's trips in schedule order, grouping consecutive cancellations.
-	type incidentBuild struct {
-		incident CancelIncident
-		blockIDs map[string]bool // block IDs seen in this incident's cancelled trips
-	}
-	var builds []incidentBuild
-	for _, dk := range dirOrder {
-		tt := dirTrips[dk]
-		var run []CancelledTrip
-		runBlocks := map[string]bool{}
-
-		for _, tr := range tt {
-			if tr.cancelled {
-				upcoming := false
-				var leadMin int
-				var h, m int
-				if n, _ := fmt.Sscanf(tr.startTime, "%d:%d", &h, &m); n == 2 {
-					schedMin := h*60 + m
-					upcoming = schedMin > nowMin
-					if tr.seenMin != nil {
-						leadMin = schedMin - *tr.seenMin
-					}
-				}
-				run = append(run, CancelledTrip{
-					TripID:    tr.tripID,
-					RouteID:   tr.routeID,
-					StartTime: tr.startTime,
-					Headsign:  tr.headsign,
-					Upcoming:  upcoming,
-					LeadMin:   leadMin,
-					LeadLabel: leadLabel(leadMin),
-				})
-				if tr.blockID != "" {
-					runBlocks[tr.blockID] = true
-				}
-			} else if len(run) > 0 {
-				builds = append(builds, incidentBuild{
-					incident: CancelIncident{RouteID: dk.route, Trips: run},
-					blockIDs: runBlocks,
-				})
-				run = nil
-				runBlocks = map[string]bool{}
-			}
-		}
-		if len(run) > 0 {
-			builds = append(builds, incidentBuild{
-				incident: CancelIncident{RouteID: dk.route, Trips: run},
-				blockIDs: runBlocks,
-			})
-		}
-	}
-
-	// Enrich incidents with block context.
-	// If all cancelled trips in an incident share one block, set BlockID.
-	// Then cross-reference: find other incidents on the same block and list their routes.
-	blockToIncidents := map[string][]int{} // block_id → incident indices
-	for i := range builds {
-		if len(builds[i].blockIDs) == 1 {
-			for bid := range builds[i].blockIDs {
-				builds[i].incident.BlockID = bid
-				blockToIncidents[bid] = append(blockToIncidents[bid], i)
-			}
-		}
-	}
-	for bid, idxs := range blockToIncidents {
-		if len(idxs) < 2 {
-			continue
-		}
-		// Collect all routes affected by this block interruption.
-		routeSet := map[string]bool{}
-		for _, idx := range idxs {
-			routeSet[builds[idx].incident.RouteID] = true
-		}
-		_ = bid
-		for _, idx := range idxs {
-			var others []string
-			for r := range routeSet {
-				if r != builds[idx].incident.RouteID {
-					others = append(others, r)
-				}
-			}
-			sort.Strings(others)
-			builds[idx].incident.BlockRoutes = others
-		}
-	}
-
-	incidents := make([]CancelIncident, len(builds))
-	for i := range builds {
-		incidents[i] = builds[i].incident
-	}
-
-	return incidents, nil
-}
-
 // IncidentsFromDetails turns a map of cancelled trips (as returned by
 // CancelledTripDetails) into a flat []CancelIncident — one per route. Used
 // as the fallback when the schedule-walk in CancelIncidents finds nothing
@@ -362,37 +174,12 @@ func IncidentsFromDetails(details map[string][]CancelledTrip) []CancelIncident {
 	return incidents
 }
 
-// CancelledTripDetails returns cancelled trips for a specific service date
-// grouped by route, with enriched details from the trips table.
-//
-// If date is zero, uses ServiceDate() (today). Historical route page views
-// must pass their displayed date so the historical cancellation list
-// matches the displayed schedule instead of spilling today's cancellations
-// onto a week-old view.
-func CancelledTripDetails(ctx context.Context, db *pgxpool.Pool, date time.Time) (map[string][]CancelledTrip, error) {
-	rows, nowMin, err := queryCancelledTrips(ctx, db, date, "")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	result := make(map[string][]CancelledTrip)
-	for rows.Next() {
-		ct, err := scanCancelledTrip(rows, nowMin)
-		if err != nil {
-			return nil, err
-		}
-		result[ct.RouteID] = append(result[ct.RouteID], ct)
-	}
-	return result, rows.Err()
-}
-
 // CancelledTripDetailsForRoute returns cancelled trips for a single route on
 // the given service date. Pushes the route filter into SQL so the scan is
 // index-covered by idx_transit_cancellation_route_start instead of scanning
 // every cancellation for the day and filtering in Go.
 func CancelledTripDetailsForRoute(ctx context.Context, db *pgxpool.Pool, date time.Time, routeID string) ([]CancelledTrip, error) {
-	rows, nowMin, err := queryCancelledTrips(ctx, db, date, routeID)
+	rows, d, isToday, nowMin, err := queryCancelledTrips(ctx, db, date, routeID)
 	if err != nil {
 		return nil, err
 	}
@@ -400,7 +187,7 @@ func CancelledTripDetailsForRoute(ctx context.Context, db *pgxpool.Pool, date ti
 
 	var result []CancelledTrip
 	for rows.Next() {
-		ct, err := scanCancelledTrip(rows, nowMin)
+		ct, err := scanCancelledTrip(rows, d, isToday, nowMin)
 		if err != nil {
 			return nil, err
 		}
@@ -410,12 +197,14 @@ func CancelledTripDetailsForRoute(ctx context.Context, db *pgxpool.Pool, date ti
 }
 
 // queryCancelledTrips issues the cancelled-trip query with an optional
-// route filter. Returns the live Rows (caller closes), the computed
-// "now minutes" used for Upcoming/LeadMin, and any error.
-func queryCancelledTrips(ctx context.Context, db *pgxpool.Pool, date time.Time, routeID string) (pgx.Rows, int, error) {
+// route filter. Returns the live Rows (caller closes), the service date,
+// whether that date is today, the "now minutes" cutoff, and any error.
+func queryCancelledTrips(ctx context.Context, db *pgxpool.Pool, date time.Time, routeID string) (pgx.Rows, time.Time, bool, int, error) {
+	today := ServiceDate()
 	if date.IsZero() {
-		date = ServiceDate()
+		date = today
 	}
+	isToday := DateOnly(date).Equal(today)
 	now := Now()
 	nowMin := now.Hour()*60 + now.Minute()
 	if now.Hour() < ServiceDayCutoffHour {
@@ -446,8 +235,7 @@ func queryCancelledTrips(ctx context.Context, db *pgxpool.Pool, date time.Time, 
 		)
 		SELECT l.route_id, l.trip_id, l.start_time, COALESCE(tc.headsign, ''),
 			COALESCE(tc.scheduled_last_arr_time, '') AS end_time,
-			EXTRACT(HOUR FROM (fs.first_feed AT TIME ZONE 'America/Thunder_Bay')::time)::int * 60 +
-			EXTRACT(MINUTE FROM (fs.first_feed AT TIME ZONE 'America/Thunder_Bay')::time)::int AS seen_min,
+			fs.first_feed,
 			TO_CHAR(fs.first_feed AT TIME ZONE 'America/Thunder_Bay', 'HH24:MI') AS seen_time,
 			COALESCE(fs.snapshot_count, 0)
 		FROM latest l
@@ -458,16 +246,16 @@ func queryCancelledTrips(ctx context.Context, db *pgxpool.Pool, date time.Time, 
 
 	rows, err := db.Query(ctx, sql, args...)
 	if err != nil {
-		return nil, 0, err
+		return nil, date, isToday, 0, err
 	}
-	return rows, nowMin, nil
+	return rows, date, isToday, nowMin, nil
 }
 
-func scanCancelledTrip(rows pgx.Rows, nowMin int) (CancelledTrip, error) {
+func scanCancelledTrip(rows pgx.Rows, date time.Time, isToday bool, nowMin int) (CancelledTrip, error) {
 	var ct CancelledTrip
-	var seenMin *int
+	var firstFeed *time.Time
 	var seenTime *string
-	if err := rows.Scan(&ct.RouteID, &ct.TripID, &ct.StartTime, &ct.Headsign, &ct.EndTime, &seenMin, &seenTime, &ct.SnapshotCount); err != nil {
+	if err := rows.Scan(&ct.RouteID, &ct.TripID, &ct.StartTime, &ct.Headsign, &ct.EndTime, &firstFeed, &seenTime, &ct.SnapshotCount); err != nil {
 		return ct, err
 	}
 	ct.StartTime = trimTime(ct.StartTime)
@@ -479,9 +267,10 @@ func scanCancelledTrip(rows pgx.Rows, nowMin int) (CancelledTrip, error) {
 		var h, m int
 		fmt.Sscanf(ct.StartTime, "%d:%d", &h, &m)
 		schedMin := h*60 + m
-		ct.Upcoming = schedMin > nowMin
-		if seenMin != nil {
-			ct.LeadMin = schedMin - *seenMin
+		ct.Upcoming = isToday && schedMin > nowMin
+		if firstFeed != nil {
+			schedAt := metricTimeOrigin(date).Add(time.Duration(schedMin) * time.Minute)
+			ct.LeadMin = int(math.Round(schedAt.Sub(*firstFeed).Minutes()))
 			ct.LeadLabel = leadLabel(ct.LeadMin)
 		}
 	}
@@ -494,6 +283,7 @@ func scanCancelledTrip(rows pgx.Rows, nowMin int) (CancelledTrip, error) {
 // after the trip disappears from the live feed.
 func LoadLiveCancellations(ctx context.Context, db *pgxpool.Pool, date time.Time) (map[string][]CancelledTrip, []CancelIncident, error) {
 	svcDate := date.Format("20060102")
+	isToday := DateOnly(date).Equal(ServiceDate())
 	nowT := Now()
 	nowMin := nowT.Hour()*60 + nowT.Minute()
 	if nowT.Hour() < ServiceDayCutoffHour {
@@ -520,8 +310,7 @@ func LoadLiveCancellations(ctx context.Context, db *pgxpool.Pool, date time.Time
 		SELECT tt.route_id, tt.trip_id, tt.start_time, tt.end_time, tt.headsign, tt.block_id,
 		       (fs.trip_id IS NOT NULL) AS is_cancelled,
 		       TO_CHAR(fs.first_feed AT TIME ZONE 'America/Thunder_Bay', 'HH24:MI') AS seen_time,
-		       EXTRACT(HOUR FROM (fs.first_feed AT TIME ZONE 'America/Thunder_Bay')::time)::int * 60 +
-		           EXTRACT(MINUTE FROM (fs.first_feed AT TIME ZONE 'America/Thunder_Bay')::time)::int AS seen_min,
+		       fs.first_feed,
 		       COALESCE(fs.snapshot_count, 0) AS snapshot_count
 		FROM today_trips tt
 		LEFT JOIN first_seen fs ON fs.trip_id = tt.trip_id
@@ -535,7 +324,7 @@ func LoadLiveCancellations(ctx context.Context, db *pgxpool.Pool, date time.Time
 	type tripRow struct {
 		routeID, tripID, startTime, endTime, headsign, blockID string
 		cancelled                                              bool
-		seenMin                                                *int
+		firstFeed                                              *time.Time
 		seenTime                                               *string
 		snapshotCount                                          int
 	}
@@ -548,7 +337,7 @@ func LoadLiveCancellations(ctx context.Context, db *pgxpool.Pool, date time.Time
 		var tr tripRow
 		if err := rows.Scan(
 			&tr.routeID, &tr.tripID, &tr.startTime, &tr.endTime, &tr.headsign, &tr.blockID,
-			&tr.cancelled, &tr.seenTime, &tr.seenMin, &tr.snapshotCount,
+			&tr.cancelled, &tr.seenTime, &tr.firstFeed, &tr.snapshotCount,
 		); err != nil {
 			return nil, nil, err
 		}
@@ -579,9 +368,10 @@ func LoadLiveCancellations(ctx context.Context, db *pgxpool.Pool, date time.Time
 		var h, m int
 		if n, _ := fmt.Sscanf(tr.startTime, "%d:%d", &h, &m); n == 2 {
 			schedMin := h*60 + m
-			ct.Upcoming = schedMin > nowMin
-			if tr.seenMin != nil {
-				ct.LeadMin = schedMin - *tr.seenMin
+			ct.Upcoming = isToday && schedMin > nowMin
+			if tr.firstFeed != nil {
+				schedAt := metricTimeOrigin(date).Add(time.Duration(schedMin) * time.Minute)
+				ct.LeadMin = int(math.Round(schedAt.Sub(*tr.firstFeed).Minutes()))
 				ct.LeadLabel = leadLabel(ct.LeadMin)
 			}
 		}
@@ -689,20 +479,6 @@ func leadLabel(min int) string {
 		return fmt.Sprintf("%dh %dm", min/60, min%60)
 	}
 	return fmt.Sprintf("%dm", min)
-}
-
-func formatDuration(secs int) string {
-	h := secs / 3600
-	m := (secs % 3600) / 60
-	if h > 0 {
-		return fmt.Sprintf("%dh %dm", h, m)
-	}
-	return fmt.Sprintf("%dm", m)
-}
-
-// GetRoute returns route display info.
-func GetRoute(ctx context.Context, db *pgxpool.Pool, routeID string) (*RouteInfo, error) {
-	return NewRepo(db).GetRoute(ctx, routeID)
 }
 
 // TimepointStop identifies a benchmark stop on a route.

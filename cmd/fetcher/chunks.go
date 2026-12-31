@@ -95,9 +95,18 @@ func promptChunkRange() (from, to time.Time, ok bool) {
 		fmt.Fprintln(os.Stderr, "error: to date is before from date")
 		return time.Time{}, time.Time{}, false
 	}
+	if !to.Before(transit.ServiceDate()) {
+		fmt.Fprintln(os.Stderr, "error: to date must be before today's service date (use ./bin/transitmetrics for partial days)")
+		return time.Time{}, time.Time{}, false
+	}
 	return from, to, true
 }
 
+// daysBetween counts calendar days inclusively across DST transitions.
 func daysBetween(from, to time.Time) int {
-	return int(to.Sub(from).Hours()/24) + 1
+	count := 0
+	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
+		count++
+	}
+	return count
 }

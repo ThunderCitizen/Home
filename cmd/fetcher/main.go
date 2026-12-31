@@ -23,7 +23,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"thundercitizen/internal/config"
+	"thundercitizen/internal/database"
 )
 
 func main() {
@@ -73,19 +73,9 @@ directly.
 `)
 }
 
-// openPool connects to DATABASE_URL with a generous timeout. Used by every
-// subcommand that needs DB writes (all except gtfs and wards).
+// openPool connects to DATABASE_URL with America/Thunder_Bay session timezone.
 func openPool(ctx context.Context) (*pgxpool.Pool, error) {
-	dbURL := config.Secret("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/thundercitizen?sslmode=disable")
-	pool, err := pgxpool.New(ctx, dbURL)
-	if err != nil {
-		return nil, fmt.Errorf("connect: %w", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("ping: %w", err)
-	}
-	return pool, nil
+	return database.Connect(ctx, database.DefaultURL())
 }
 
 // rootContext returns a long-running context (10 minutes) used by every

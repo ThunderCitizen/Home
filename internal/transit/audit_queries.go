@@ -233,8 +233,8 @@ func loadRouteGpsVisits(ctx context.Context, db *pgxpool.Pool, routeID string, d
 					sv.entered_at + (sv.exited_at - sv.entered_at) / 2,
 					sv.entered_at
 				) - (
-					($2::date + COALESCE(ss.scheduled_departure, ss.scheduled_arrival)::interval)
-					AT TIME ZONE 'America/Thunder_Bay'
+					(($2::date + TIME '12:00') AT TIME ZONE 'America/Thunder_Bay' - INTERVAL '12 hours')
+					+ COALESCE(ss.scheduled_departure, ss.scheduled_arrival)::interval
 				)
 			))::int AS delay_sec,
 			sv.entered_at,
@@ -244,8 +244,7 @@ func loadRouteGpsVisits(ctx context.Context, db *pgxpool.Pool, routeID string, d
 		JOIN transit.scheduled_stop ss
 			ON ss.trip_id = sv.trip_id AND ss.stop_id = sv.stop_id
 		WHERE ss.route_id = $1
-			AND sv.entered_at >= ($2::date) AT TIME ZONE 'America/Thunder_Bay'
-			AND sv.entered_at <  ($2::date + INTERVAL '1 day') AT TIME ZONE 'America/Thunder_Bay'
+			AND sv.service_date = $2::date
 	`, routeID, date)
 	if err != nil {
 		return nil, err

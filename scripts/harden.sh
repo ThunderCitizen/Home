@@ -68,6 +68,7 @@ ufw --force default allow outgoing >/dev/null
 ufw allow OpenSSH >/dev/null
 ufw allow 80/tcp  >/dev/null
 ufw allow 443/tcp >/dev/null
+ufw allow 443/udp >/dev/null
 # Enable (no-op if already active).
 ufw --force enable >/dev/null
 

@@ -11,10 +11,11 @@ func mapWrapClass(props MapProps) string {
 
 // MapProps configures a shared Leaflet map container.
 type MapProps struct {
-	ID        string   // HTML id for the map div
-	AriaLabel string   // screen reader description
-	Class     string   // extra CSS class on wrapper div
-	Scripts   []string // JS files loaded after Leaflet
+	ID            string   // HTML id for the map div
+	AriaLabel     string   // screen reader description
+	Class         string   // extra CSS class on wrapper div
+	Scripts       []string // JS files loaded after Leaflet
+	NeedDecorator bool     // load leaflet-polylinedecorator plugin
 }
 
 // MapLayerGroup is a labeled set of layer toggle buttons.
@@ -43,7 +44,9 @@ templ LeafletMap(props MapProps) {
 		{ children... }
 	</div>
 	<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
-	<script src="https://unpkg.com/leaflet-polylinedecorator@1.6.0/dist/leaflet.polylineDecorator.js" integrity="sha384-FhPn/2P/fJGhQLeNWDn9B/2Gml2bPOrKJwFqJXgR3xOPYxWg5mYQ5XZdhUSugZT0" crossorigin="anonymous"></script>
+	if props.NeedDecorator {
+		<script src="https://unpkg.com/leaflet-polylinedecorator@1.6.0/dist/leaflet.polylineDecorator.js" integrity="sha384-FhPn/2P/fJGhQLeNWDn9B/2Gml2bPOrKJwFqJXgR3xOPYxWg5mYQ5XZdhUSugZT0" crossorigin="anonymous"></script>
+	}
 	<script src="https://unpkg.com/protomaps-leaflet@5.0.0/dist/protomaps-leaflet.js" integrity="sha384-KeIb4wv6BGhSkhTNhLPQI2jcmQmZxMVQNxqM7UUEF5Zbmy+j2KSKRwba0gvAxLRE" crossorigin="anonymous"></script>
 	<script src={ assets.URL("/static/js/map-tiles.js") }></script>
 	for _, s := range props.Scripts {
@@ -93,13 +96,14 @@ templ mapScrollZoomScript(id string) {
 		function getMap() {
 			return el._leafletMap || null;
 		}
-		var poll = setInterval(function(){
+		function init() {
 			var m = getMap();
 			// A map may live in a radio-controlled panel that starts out of view. Leaflet
 			// cannot calculate bounds from a zero-size container, so defer setup
 			// until the panel becomes visible.
-			if (!m || !el.offsetWidth || !el.offsetHeight) return;
-			clearInterval(poll);
+			if (!m || !el.offsetWidth || !el.offsetHeight) return false;
+			if (observer) { observer.disconnect(); observer = null; }
+			if (poll) { clearInterval(poll); poll = null; }
 			m.scrollWheelZoom.disable();
 			if (m.zoomControl) { m.zoomControl.setPosition("bottomleft"); }
 			var bounds = L.latLngBounds([[48.10, -89.85], [48.65, -88.75]]);
@@ -156,7 +160,25 @@ templ mapScrollZoomScript(id string) {
 				el.addEventListener("blur", function(){ m.scrollWheelZoom.disable(); el.classList.remove("map-active"); });
 				el.addEventListener("mouseleave", function(){ el.blur(); });
 			}
-		}, 50);
+			return true;
+		}
+		var observer = null;
+		var poll = null;
+		if (!init()) {
+			var attempts = 0;
+			var check = function() {
+				if (init() || ++attempts >= 120) {
+					if (poll) { clearInterval(poll); poll = null; }
+				}
+			};
+			if (typeof IntersectionObserver !== "undefined") {
+				observer = new IntersectionObserver(function(entries) {
+					if (entries[0] && entries[0].isIntersecting) check();
+				});
+				observer.observe(el);
+			}
+			poll = setInterval(check, 100);
+		}
 	})();
 	</script>
 }

@@ -22,14 +22,6 @@ type Councillor struct {
 	Type         CouncillorType
 }
 
-// KeyVote represents a significant council vote
-type KeyVote struct {
-	Issue    string
-	Result   string
-	Vote     string // e.g., "7-6", "-" if not applicable
-	MediaURL string // link to press coverage
-}
-
 // CouncilStats holds compensation and structure information
 type CouncilStats struct {
 	MayorSalary        string

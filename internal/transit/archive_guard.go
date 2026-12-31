@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"thundercitizen/internal/transitarchive"
 )
 
 // ErrArchivedMonth protects retained metrics from reconstruction after their
@@ -21,8 +23,8 @@ func lockMetricMonth(ctx context.Context, db *pgxpool.Pool, date time.Time) (fun
 	if err != nil {
 		return nil, err
 	}
-	key := date.Year()*12 + int(date.Month())
-	if _, err = conn.Exec(ctx, `SELECT pg_advisory_lock_shared(23010,$1)`, key); err != nil {
+	key := transitarchive.MonthLockKey(date)
+	if _, err = conn.Exec(ctx, `SELECT pg_advisory_lock_shared($1,$2)`, transitarchive.LockArchiveMonth, key); err != nil {
 		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		_ = conn.Conn().Close(cleanup)
 		cancel()
@@ -32,7 +34,7 @@ func lockMetricMonth(ctx context.Context, db *pgxpool.Pool, date time.Time) (fun
 	release := func() {
 		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if _, err := conn.Exec(cleanup, `SELECT pg_advisory_unlock_shared(23010,$1)`, key); err != nil {
+		if _, err := conn.Exec(cleanup, `SELECT pg_advisory_unlock_shared($1,$2)`, transitarchive.LockArchiveMonth, key); err != nil {
 			// Never return a session with an unreleased advisory lock to the pool.
 			_ = conn.Conn().Close(cleanup)
 		}

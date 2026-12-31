@@ -2,6 +2,8 @@ package views
 
 import (
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -165,7 +167,10 @@ func NewCouncillorsViewModel(termYear int, vd TermVoteData) CouncillorsViewModel
 // Empty Photo entries are omitted.
 func PhotoByName() map[string]string {
 	out := make(map[string]string)
-	for _, term := range data.CouncilByTerm {
+	// Iterate oldest-to-newest so the most recent term wins deterministically.
+	terms := data.AvailableTerms()
+	for i := len(terms) - 1; i >= 0; i-- {
+		term := data.CouncilByTerm[terms[i]]
 		all := append(append([]models.Councillor{term.Mayor}, term.AtLarge...), term.Ward...)
 		for _, c := range all {
 			if c.Photo == "" {
@@ -197,9 +202,14 @@ func findVoteStats(name string, stats map[string]council.CouncillorVoteStats) (c
 		return s, true
 	}
 	last := lastName(name)
-	for k, s := range stats {
+	keys := make([]string, 0, len(stats))
+	for k := range stats {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
 		if lastName(k) == last {
-			return s, true
+			return stats[k], true
 		}
 	}
 	return council.CouncillorVoteStats{}, false
@@ -237,9 +247,9 @@ func buildVoteStatsView(
 
 	return &CouncillorVoteStatsView{
 		Attendance:   formatPercent(cs.VotesCast(), cs.TotalRecorded()),
-		ForCount:     itoa(cs.ForCount),
-		AgainstCount: itoa(cs.AgainstCount),
-		AbsentCount:  itoa(cs.AbsentCount),
+		ForCount:     strconv.Itoa(cs.ForCount),
+		AgainstCount: strconv.Itoa(cs.AgainstCount),
+		AbsentCount:  strconv.Itoa(cs.AbsentCount),
 	}
 }
 
@@ -323,7 +333,8 @@ func BuildVoteMatrix(
 	}
 	var councillorOrder []string
 	seen := make(map[string]bool)
-	for _, term := range data.CouncilByTerm {
+	for _, y := range data.AvailableTerms() {
+		term := data.CouncilByTerm[y]
 		all := append(append([]models.Councillor{term.Mayor}, term.AtLarge...), term.Ward...)
 		for _, c := range all {
 			// Add to order if they have vote records and aren't already listed
@@ -333,13 +344,16 @@ func BuildVoteMatrix(
 			}
 		}
 	}
-	// Append any councillors from vote records not in static data
+	// Append any councillors from vote records not in static data in sorted order
+	var extras []string
 	for name := range byCouncillor {
 		if !seen[name] {
 			seen[name] = true
-			councillorOrder = append(councillorOrder, name)
+			extras = append(extras, name)
 		}
 	}
+	sort.Strings(extras)
+	councillorOrder = append(councillorOrder, extras...)
 
 	// Build rows
 	rows := make([]VoteMatrixRow, len(councillorOrder))

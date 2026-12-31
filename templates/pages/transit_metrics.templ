@@ -95,7 +95,6 @@ templ TransitMetrics(vm transit.MetricsViewModel) {
 				<h3 id="route-compare-title">Route Comparison</h3>
 				<div id="route-compare-chart"></div>
 			</div>
-			<div id="route-compare-data" hidden></div>
 			<div class="kpi-chart-container">
 				<h3 id="metrics-trend-title">{ "Trend — " + kpiTitles[vm.KPI] }</h3>
 				<p class="metrics-trend-intro">Daily readings and a 30-day average. Gaps mean there isn’t enough data.</p>
@@ -124,27 +123,17 @@ templ TransitMetrics(vm transit.MetricsViewModel) {
 templ metricsMonthNav(month transit.MonthChoice) {
 	<div class="metrics-month-nav" data-month={ month.Value } data-min-month={ month.MinMonth } data-max-month={ month.MaxMonth }>
 		<button type="button" class="metrics-month-btn" data-month-step="-1" aria-label="Previous month">‹</button>
-		<button type="button" class="metrics-month-label" data-month-label>{ month.Label }</button>
+		<span class="metrics-month-label" data-month-label>{ month.Label }</span>
 		<button type="button" class="metrics-month-btn" data-month-step="1" aria-label="Next month">›</button>
 		<select class="sr-only" aria-label="Choose month" data-month-select></select>
 	</div>
-}
-
-func kpiPctAttrs(d kpiDef) templ.Attributes {
-	attrs := templ.Attributes{}
-	// Map slot index to data attributes for JS (vestigial — values are server-rendered).
-	slotNames := [3]string{"p50", "p90", "p99"}
-	for i, name := range slotNames {
-		attrs["data-"+name] = d.Slots[i].Attr
-	}
-	return attrs
 }
 
 // performanceCards shares the metric definitions, reducers and band breakdowns.
 templ performanceCards(chunks []chunk.ChunkView, active string) {
 	<div class="kpi-grid" data-active-kpi={ active }>
 		for _, d := range kpiDefs {
-			<div class={ kpiCardClass(active, d.Key) } data-kpi={ d.Key } role="button" tabindex="0" aria-pressed={ fmt.Sprint(active == d.Key) } { kpiPctAttrs(d)... }>
+			<div class={ kpiCardClass(active, d.Key) } data-kpi={ d.Key } role="button" tabindex="0" aria-pressed={ fmt.Sprint(active == d.Key) }>
 				<div class="kpi-card-top">
 					<span class="kpi-label">{ d.Label }</span>
 					<span class="kpi-tag">{ d.Tag }</span>

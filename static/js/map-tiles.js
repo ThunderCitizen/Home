@@ -3,7 +3,6 @@
 // Usage: var tiles = ThunderMapTiles(); tiles.addTo(map);
 
 /* global protomapsL */
-/* eslint-disable no-unused-vars */
 
 (function () {
   'use strict';
@@ -197,6 +196,10 @@
       currentTheme = theme;
       currentMap = map;
     }
+
+    window.addEventListener('theme-changed', function () {
+      if (currentMap) apply(currentMap);
+    });
 
     return {
       addTo: function (map) {

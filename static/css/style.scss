@@ -21,28 +21,6 @@
 @use "mascot"; // TEMP — remove once mascot is integrated into real pages
 
 // ==========================================================================
-// SKELETON LOADING
-// ==========================================================================
-
-@keyframes skeleton-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
-}
-
-.skeleton {
-  background: var(--thunder-100);
-  border-radius: var(--radius-sm);
-  animation: skeleton-pulse 1.5s ease-in-out infinite;
-}
-
-.skeleton-pill {
-  @extend .skeleton;
-  height: 2.2rem;
-  border-radius: var(--radius-md);
-  display: inline-block;
-}
-
-// ==========================================================================
 // LAYOUT
 // ==========================================================================
 
@@ -411,8 +389,7 @@ button:focus:not(:focus-visible) {
   }
 
   // ---- Nav link animations ----
-  .nav-links a,
-  .nav-election-feature {
+  .nav-links a {
     -webkit-text-fill-color: transparent;
     background-color: var(--term-accent);
     background-image: linear-gradient(90deg,
@@ -442,49 +419,6 @@ button:focus:not(:focus-visible) {
       border-bottom: 1px solid var(--term-accent);
       animation: nav-glow-breathe 3s ease-in-out infinite;
     }
-  }
-
-  .nav-election-feature {
-    padding: 0.35rem var(--space-3);
-    border: 1px solid color-mix(in srgb, var(--term-accent) 38%, var(--term-border));
-    border-radius: var(--radius-sm);
-    box-shadow:
-      inset 0 0 8px color-mix(in srgb, var(--term-accent) 8%, transparent),
-      0 0 8px color-mix(in srgb, var(--term-accent) 18%, transparent);
-    transition: background-position 0.15s ease, filter 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-
-    &:hover,
-    &:focus-visible {
-      border-color: color-mix(in srgb, var(--term-accent) 72%, var(--term-border));
-      box-shadow:
-        inset 0 0 10px color-mix(in srgb, var(--term-accent) 13%, transparent),
-        0 0 12px color-mix(in srgb, var(--term-accent) 32%, transparent);
-    }
-
-    &[aria-current="page"] {
-      border-color: var(--term-accent);
-      background: color-mix(in srgb, var(--term-accent) 24%, var(--term-bg-deep));
-      -webkit-text-fill-color: color-mix(in srgb, var(--term-accent) 78%, white);
-      background-clip: border-box;
-      box-shadow:
-        inset 0 0 12px color-mix(in srgb, var(--term-accent) 24%, transparent),
-        0 0 16px color-mix(in srgb, var(--term-accent) 45%, transparent);
-    }
-  }
-
-  // Give the featured Election link the same ambient sweep as the home title.
-  .nav-election-feature:not([aria-current="page"]) {
-    background:
-      linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent)
-        no-repeat -50% 0 / 50% 100%,
-      var(--term-accent);
-    -webkit-background-clip: text;
-    background-clip: text;
-    animation: title-sweep 5s ease-in-out infinite;
-  }
-
-  .nav-election-menu {
-    display: none;
   }
 
   // ---- Site title / logo ----
@@ -596,10 +530,6 @@ button:focus:not(:focus-visible) {
     &:hover { border-color: var(--term-accent); }
   }
 
-  .site-header .nav-election-feature {
-    display: none;
-  }
-
   .nav-toggle-bar {
     display: block;
     width: 14px;
@@ -646,8 +576,6 @@ button:focus:not(:focus-visible) {
     }
 
     li { width: 100%; }
-
-    .nav-election-menu { display: block; }
 
     a {
       display: block;
@@ -1406,12 +1334,12 @@ a.card-link {
   .vote-matrix-result {
     font-size: 0.7rem;
     font-weight: var(--weight-semi);
-    color: var(--pico-ins-color, #388e3c);
+    color: var(--pico-ins-color);
     padding-right: 0.5rem;
     text-align: left;
 
     &.vote-lost {
-      color: var(--pico-del-color, #d32f2f);
+      color: var(--pico-del-color);
     }
   }
 
@@ -1429,11 +1357,11 @@ a.card-link {
   }
 
   .vote-cell-for {
-    background-color: var(--pico-ins-color, #388e3c);
+    background-color: var(--pico-ins-color);
   }
 
   .vote-cell-against {
-    background-color: var(--pico-del-color, #d32f2f);
+    background-color: var(--pico-del-color);
   }
 
   .vote-cell-absent {
@@ -1703,7 +1631,7 @@ h3.vote-matrix-card-label {
 // _council.scss; this file owns only the cross-domain pieces.
 //
 // Light mode emits a dark CRT pill with pastel phosphor text; dark mode gets
-// the saturated phosphor. Hues live in $badge-hues (see _mixins.scss).
+// the saturated phosphor.
 .badge {
   @extend %badge-base;
   // Hue applied via badge-light-overrides at :root scope below — that wraps
@@ -1943,31 +1871,13 @@ h3.vote-matrix-card-label {
   border-radius: 0;
 }
 
-.leaflet-container .leaflet-control-locate {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  line-height: normal;
-  border-radius: 0 0 4px 4px;
-  border-top: 1px solid #ccc;
-  cursor: pointer;
-  width: 30px;
-  height: 30px;
-
-  &.locate-btn-loading {
-    opacity: 0.5;
-    pointer-events: none;
-  }
-}
-
 // Hide zoom controls in default top-left to prevent flash before JS repositions to bottom-left
 .map-wrap .leaflet-top .leaflet-control-zoom {
   display: none;
 }
 
 .leaflet-control-zoom a:focus-visible {
-  outline: 1.5px solid var(--thunder-300, #94a3b8);
+  outline: 1.5px solid var(--thunder-400);
   outline-offset: -1.5px;
 }
 

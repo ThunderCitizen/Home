@@ -7,6 +7,13 @@ import (
 	"time"
 )
 
+func valOrDash(v string) string {
+	if v != "" {
+		return v
+	}
+	return "\u2014"
+}
+
 func routeDayLabel(iso string) string {
 	day, err := time.Parse("2006-01-02", iso)
 	if err != nil {

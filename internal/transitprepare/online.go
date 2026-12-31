@@ -322,7 +322,7 @@ func replayTable(ctx context.Context, tx pgx.Tx, limit int, table string) (int, 
 // WithLock prevents simultaneous preparers across separate deploy invocations.
 func WithLock(ctx context.Context, conn *pgx.Conn, fn func() error) error {
 	var locked bool
-	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(23013,0)`).Scan(&locked); err != nil {
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1,0)`, transitarchive.LockOnlinePrepare).Scan(&locked); err != nil {
 		return err
 	}
 	if !locked {
@@ -331,7 +331,7 @@ func WithLock(ctx context.Context, conn *pgx.Conn, fn func() error) error {
 	defer func() {
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		conn.Exec(c, `SELECT pg_advisory_unlock(23013,0)`)
+		conn.Exec(c, `SELECT pg_advisory_unlock($1,0)`, transitarchive.LockOnlinePrepare)
 	}()
 	return fn()
 }

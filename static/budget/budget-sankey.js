@@ -3,7 +3,8 @@
 
 (function () {
   'use strict';
-  const tc = ThemeColors();
+  const getTC = function () { return ThemeColors(); };
+  const escapeHtml = window.escapeHtml;
 
   const container = document.getElementById('sankey-chart');
   const detailContainer = document.getElementById('sankey-detail-chart');
@@ -52,7 +53,7 @@
       if (oldHeader) oldHeader.remove();
       var header = document.createElement('div');
       header.className = 'sankey-column-header';
-      header.innerHTML = '<span>INCOME  ' + (data.incomeTotal || '') + '</span><span>EXPENSE  ' + (data.expenseTotal || '') + '</span>';
+      header.innerHTML = '<span>INCOME  ' + escapeHtml(data.incomeTotal || '') + '</span><span>EXPENSE  ' + escapeHtml(data.expenseTotal || '') + '</span>';
       flowView.insertBefore(header, flowView.firstChild);
     }
 
@@ -173,6 +174,8 @@
     });
 
     // Link gradients: source color → target color
+    const tc = getTC();
+    const gradPrefix = (target.id || 'sankey') + '-link-grad-';
     const defs = svg.append('defs');
     graph.links.forEach(function (d, i) {
       const srcDet = sankeyData.details[d.source.name];
@@ -180,7 +183,7 @@
       const srcColor = (srcDet && srcDet.color) || tc.statusMuted;
       const tgtColor = (tgtDet && tgtDet.color) || tc.statusMuted;
       const grad = defs.append('linearGradient')
-        .attr('id', 'link-grad-' + i)
+        .attr('id', gradPrefix + i)
         .attr('gradientUnits', 'userSpaceOnUse')
         .attr('x1', d.source.x1).attr('x2', d.target.x0);
       grad.append('stop').attr('offset', '0%').attr('stop-color', srcColor);
@@ -194,7 +197,7 @@
       .join('path')
       .attr('class', 'sankey-link')
       .attr('d', d3.sankeyLinkHorizontal())
-      .attr('stroke', function (d, i) { return 'url(#link-grad-' + i + ')'; })
+      .attr('stroke', function (d, i) { return 'url(#' + gradPrefix + i + ')'; })
       .attr('stroke-opacity', 0.35)
       .attr('stroke-width', function (d) { return Math.max(1, d.width); });
 
@@ -350,7 +353,7 @@
     const src = link.source.name;
     const tgt = link.target.name;
     const det = sankeyData.details[tgt];
-    const color = det ? det.color : tc.statusMuted;
+    const color = det ? det.color : getTC().statusMuted;
     const key = src + '|' + tgt;
     const desc = (sankeyData.linkDetails || {})[key] || '';
 
@@ -361,9 +364,9 @@
     html += '<div class="sankey-detail-amount">$' + link.value.toFixed(1) + 'M</div>';
     if (det && det.total) {
       const pct = Math.round(link.value / det.total * 100);
-      html += '<div class="sankey-detail-pct">' + pct + '% of ' + tgt + '\'s $' + det.total.toFixed(1) + 'M budget</div>';
+      html += '<div class="sankey-detail-pct">' + pct + '% of ' + escapeHtml(tgt) + '\'s $' + det.total.toFixed(1) + 'M budget</div>';
     }
-    if (desc) html += '<p>' + desc + '</p>';
+    if (desc) html += '<p>' + escapeHtml(desc) + '</p>';
     html += sourceLink(sankeyData);
     updateBody(html);
   }
@@ -408,10 +411,10 @@
     const label = sankeyData.sourceNote;
     if (!label) return '';
     const url = sankeyData.source || sankeyData.sourceURL;
-    if (url) {
-      return '<div class="sankey-detail-source"><a href="' + url + '" target="_blank" rel="noopener">' + label + '</a></div>';
+    if (url && /^(https?:\/\/|\/)/i.test(url)) {
+      return '<div class="sankey-detail-source"><a href="' + escapeHtml(url) + '" target="_blank" rel="noopener">' + escapeHtml(label) + '</a></div>';
     }
-    return '<div class="sankey-detail-source">' + label + '</div>';
+    return '<div class="sankey-detail-source">' + escapeHtml(label) + '</div>';
   }
 
   function showDefault(sankeyData) {
@@ -421,7 +424,7 @@
     updateBanner(title, null);
 
     let html = '';
-    if (sankeyData.description) html += '<p>' + sankeyData.description + '</p>';
+    if (sankeyData.description) html += '<p>' + escapeHtml(sankeyData.description) + '</p>';
     html += '<ul class="sankey-detail-list">';
     const seen = {};
     const targets = [];
@@ -435,8 +438,8 @@
     targets.sort(function (a, b) { return sankeyData.details[a].total - sankeyData.details[b].total; });
     targets.forEach(function (name) {
       const d = sankeyData.details[name];
-      html += '<li><span class="sankey-detail-swatch" style="background:' + d.color + '"></span>' +
-        name +
+      html += '<li><span class="sankey-detail-swatch" style="background:' + escapeHtml(d.color) + '"></span>' +
+        escapeHtml(name) +
         ' <span class="sankey-detail-li-val">$' + d.total.toFixed(1) + 'M</span></li>';
     });
     html += '</ul>';
@@ -461,9 +464,9 @@
         html += '</div>';
       }
     }
-    if (d.description) html += '<p>' + d.description + '</p>';
+    if (d.description) html += '<p>' + escapeHtml(d.description) + '</p>';
     if (currentView === 'overview' && isOverviewDrillable(name)) {
-      html += '<p class="sankey-detail-drill-hint" data-drill="' + name + '">' + (isTouch() ? 'Tap' : 'Click') + ' to see detailed breakdown →</p>';
+      html += '<p class="sankey-detail-drill-hint" data-drill="' + escapeHtml(name) + '">' + (isTouch() ? 'Tap' : 'Click') + ' to see detailed breakdown →</p>';
     }
     html += sourceLink(sankeyData);
     updateBody(html, function () {
@@ -543,8 +546,6 @@
 
     renderSankey(detailContainer, svc, {
       ariaLabel: svc.title + ' budget breakdown',
-      leftLabel: 'FUNDING',
-      rightLabel: serviceName.toUpperCase(),
       isBackNode: function (name) { return !targetSet[name]; },
       onNodeClick: function (name) {
         if (!targetSet[name]) {
@@ -560,7 +561,7 @@
     var scrollTarget = container.closest('article') || document.querySelector('.sankey-viewport');
     if (scrollTarget) scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (headingEl) {
-      headingEl.innerHTML = '<a class="sankey-breadcrumb-back" href="#">' + defaultHeading + '</a> / ' + serviceName;
+      headingEl.innerHTML = '<a class="sankey-breadcrumb-back" href="#">' + escapeHtml(defaultHeading) + '</a> / ' + escapeHtml(serviceName);
       headingEl.querySelector('.sankey-breadcrumb-back').addEventListener('click', function (e) { e.preventDefault(); slideBack(); });
     }
     if (subtitleEl) {
@@ -603,7 +604,7 @@
     // Read the node position from the overview SVG (still in DOM, just off-screen left).
     // Calculate where it will be once the slide completes and viewport expands.
     var serviceName = lastDrilledService;
-    var node = container ? container.querySelector('.sankey-node[data-name="' + serviceName + '"]') : null;
+    var node = (container && serviceName) ? container.querySelector('.sankey-node[data-name="' + CSS.escape(serviceName) + '"]') : null;
     if (node && viewport) {
       // Node's Y within the overview SVG (relative to container top)
       var svg = container.querySelector('svg');
@@ -627,15 +628,6 @@
 
   // ── Initial render ──
   init(JSON.parse(dataEl.textContent), serviceEl ? JSON.parse(serviceEl.textContent) : {});
-
-  // Style drillable and back nodes
-  const style = document.createElement('style');
-  style.textContent =
-    '.sankey-node.drillable rect { cursor: zoom-in; } ' +
-    '.sankey-node.drillable rect:hover { filter: brightness(1.1); stroke: var(--thunder-900); stroke-width: 1.5; } ' +
-    '.sankey-node.back-node rect { cursor: zoom-out; } ' +
-    '.sankey-node.back-node rect:hover { filter: brightness(1.1); stroke: var(--thunder-900); stroke-width: 1.5; }';
-  document.head.appendChild(style);
 
   // Expose reinit for client-side year switching
   window.renderBudgetSankey = function (sankeyData, svcDetails) {

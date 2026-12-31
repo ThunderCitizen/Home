@@ -102,6 +102,17 @@ document.documentElement.classList.remove('no-js');
 (function(){
 	"use strict";
 	var cache = null;
+	function getStoredTheme(){
+		try { return localStorage.getItem("theme") || "system"; } catch (_e) { return "system"; }
+	}
+	function setStoredTheme(v){
+		try { localStorage.setItem("theme", v); } catch (_e) { /* private browsing */ }
+	}
+	window.escapeHtml = function(s){
+		return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+			return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+		});
+	};
 	function read(){
 		var s = getComputedStyle(document.documentElement);
 		var get = function(k){ return s.getPropertyValue(k).trim(); };
@@ -116,7 +127,14 @@ document.documentElement.classList.remove('no-js');
 		return cache;
 	}
 	if (window.matchMedia) {
-		window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function(){ cache = null; if (window.applyDarkReaderLock) window.applyDarkReaderLock(); if (window.updateThemePicker && (localStorage.getItem("theme") || "system") === "system") window.updateThemePicker("system"); });
+		window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function(){
+			cache = null;
+			if (window.applyDarkReaderLock) window.applyDarkReaderLock();
+			if (getStoredTheme() === "system") {
+				if (window.updateThemePicker) window.updateThemePicker("system");
+				window.dispatchEvent(new Event("theme-changed"));
+			}
+		});
 	}
 	window.ThemeColors = function(){ return cache || read(); };
 	var _isTouch = null;
@@ -130,14 +148,15 @@ document.documentElement.classList.remove('no-js');
 		root.classList.add("theme-transition");
 		if (mode === "system") {
 			root.removeAttribute("data-theme");
-			localStorage.setItem("theme", "system");
+			setStoredTheme("system");
 		} else {
 			root.setAttribute("data-theme", mode);
-			localStorage.setItem("theme", mode);
+			setStoredTheme(mode);
 		}
 		cache = null;
 		updateThemePicker(mode);
 		applyDarkReaderLock();
+		window.dispatchEvent(new Event("theme-changed"));
 		setTimeout(function(){ root.classList.remove("theme-transition"); }, 500);
 	};
 	window.applyDarkReaderLock = function(){
@@ -178,7 +197,7 @@ document.documentElement.classList.remove('no-js');
 		if (cur) { cur.textContent = active === "system" ? "system · " + resolved : active; }
 	};
 	var updateThemePicker = window.updateThemePicker;
-	var saved = localStorage.getItem("theme") || "system";
+	var saved = getStoredTheme();
 	if (saved === "light" || saved === "dark") {
 		document.documentElement.setAttribute("data-theme", saved);
 	}
@@ -301,6 +320,10 @@ templ footerLink(href, label, currentTitle string) {
 }
 
 func isCurrentPage(label, currentTitle string) bool {
+	lowerTitle := strings.ToLower(currentTitle)
+	if strings.EqualFold(label, "Transit") && strings.Contains(lowerTitle, "kiosk") {
+		return true
+	}
 	return strings.EqualFold(label, currentTitle) ||
-		strings.Contains(strings.ToLower(currentTitle), strings.ToLower(label))
+		strings.Contains(lowerTitle, strings.ToLower(label))
 }

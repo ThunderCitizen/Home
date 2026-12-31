@@ -2,7 +2,7 @@ package views
 
 import (
 	"fmt"
-	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -115,13 +115,7 @@ func NewCouncilViewModel(meetings []council.MeetingSummary, total int, stats [3]
 		if idx := strings.Index(preview, "; "); idx > 0 {
 			preview = preview[:idx]
 		}
-		if len(preview) > 120 {
-			cut := 120
-			for cut > 80 && preview[cut] != ' ' {
-				cut--
-			}
-			preview = preview[:cut] + "..."
-		}
+		preview = truncateWords(preview, 120, 80)
 
 		views[i] = MeetingSummaryView{
 			Slug:           council.MeetingSlug(m.Title, m.Date),
@@ -138,12 +132,6 @@ func NewCouncilViewModel(meetings []council.MeetingSummary, total int, stats [3]
 			LostCount:      m.LostCount,
 			MediaCount:     m.MediaCount,
 		}
-	}
-
-	page := filter.Offset/filter.Limit + 1
-	totalPages := int(math.Ceil(float64(total) / float64(filter.Limit)))
-	if totalPages < 1 {
-		totalPages = 1
 	}
 
 	latestDate := ""
@@ -165,15 +153,7 @@ func NewCouncilViewModel(meetings []council.MeetingSummary, total int, stats [3]
 			TermYear:      termYear(filter.Term),
 			RecordedVotes: filter.RecordedVotes,
 		},
-		Pagination: PaginationView{
-			Page:       page,
-			TotalPages: totalPages,
-			Total:      total,
-			HasPrev:    page > 1,
-			HasNext:    page < totalPages,
-			PrevPage:   page - 1,
-			NextPage:   page + 1,
-		},
+		Pagination: buildPagination(filter.Offset, filter.Limit, total),
 	}
 }
 
@@ -238,22 +218,11 @@ func NewMeetingViewModel(md *council.MeetingDetail) MeetingViewModel {
 
 func termYear(term string) int {
 	if len(term) >= 4 {
-		y := 0
-		for _, c := range term[:4] {
-			y = y*10 + int(c-'0')
+		if y, err := strconv.Atoi(term[:4]); err == nil {
+			return y
 		}
-		return y
 	}
 	return 2022 // default
-}
-
-// humanDate formats "2025-04-28" as "April 28, 2025".
-func humanDate(iso string) string {
-	t, err := time.Parse("2006-01-02", iso)
-	if err != nil {
-		return iso
-	}
-	return t.Format("January 2, 2006")
 }
 
 // humanTerm formats "2022-2026" as "2022–2026 Term".
@@ -347,15 +316,6 @@ func NewMotionSearchViewModel(motions []council.MotionRow, total int, filter cou
 		}
 	}
 
-	if filter.Limit <= 0 {
-		filter.Limit = 50
-	}
-	page := filter.Offset/filter.Limit + 1
-	totalPages := int(math.Ceil(float64(total) / float64(filter.Limit)))
-	if totalPages < 1 {
-		totalPages = 1
-	}
-
 	return MotionSearchViewModel{
 		Motions: rows,
 		Filter: MotionSearchFilter{
@@ -364,15 +324,7 @@ func NewMotionSearchViewModel(motions []council.MotionRow, total int, filter cou
 			TermYear: termYear(filter.Term),
 			Result:   filter.Result,
 		},
-		Pagination: PaginationView{
-			Page:       page,
-			TotalPages: totalPages,
-			Total:      total,
-			HasPrev:    page > 1,
-			HasNext:    page < totalPages,
-			PrevPage:   page - 1,
-			NextPage:   page + 1,
-		},
+		Pagination:    buildPagination(filter.Offset, filter.Limit, total),
 		RecordedVotes: recorded,
 	}
 }
@@ -418,14 +370,7 @@ func motionRowToView(m council.MotionRow) MotionView {
 	mv.IsProcedural = isProcedural(m.Text)
 
 	// Truncate for list view
-	mv.TextPreview = m.Text
-	if len(mv.TextPreview) > 250 {
-		cut := 250
-		for cut > 200 && mv.TextPreview[cut] != ' ' {
-			cut--
-		}
-		mv.TextPreview = mv.TextPreview[:cut] + "..."
-	}
+	mv.TextPreview = truncateWords(m.Text, 250, 200)
 
 	return mv
 }

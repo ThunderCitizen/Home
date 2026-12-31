@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -147,8 +146,6 @@ func (h *Handler) timepoints(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) stopPredictions(w http.ResponseWriter, r *http.Request) {
 	stopID := chi.URLParam(r, "id")
-	stopID = strings.TrimSuffix(stopID, "/predictions")
-	stopID = strings.TrimRight(stopID, "/")
 	if stopID == "" {
 		httperr.BadRequest(w, "missing stop_id")
 		return
@@ -190,10 +187,10 @@ func (h *Handler) plan(w http.ResponseWriter, r *http.Request) {
 
 	now := Now()
 
-	// Parse date, default to today
+	// Parse date in Thunder Bay timezone (default to today)
 	date := now
 	if d := q.Get("date"); d != "" {
-		if parsed, err := time.Parse("2006-01-02", d); err == nil {
+		if parsed, err := time.ParseInLocation("2006-01-02", d, TZ); err == nil {
 			date = parsed
 		}
 	}

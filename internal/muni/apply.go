@@ -37,7 +37,7 @@ func Apply(ctx context.Context, pool *pgxpool.Pool, b *Bundle) (int, error) {
 		merkle = b.Verification.MerkleRoot
 		verified = true
 		log.Info("verified bundle",
-			"merkle", b.Verification.MerkleRoot[:12],
+			"merkle", truncate(b.Verification.MerkleRoot, 12),
 			"signer", b.Verification.SignerKey,
 			"fingerprint", b.Verification.SignerFingerprint)
 	} else {
@@ -46,31 +46,41 @@ func Apply(ctx context.Context, pool *pgxpool.Pool, b *Bundle) (int, error) {
 
 	log.Info("BOD loaded", "datasets", len(datasets))
 	for _, ds := range datasets {
-		log.Info("dataset", "file", ds.File, "plugin", ds.Plugin, "table", ds.Table, "rows", ds.Rows, "sha256", ds.SHA256[:12])
+		log.Info("dataset", "file", ds.File, "plugin", ds.Plugin, "table", ds.Table, "rows", ds.Rows, "sha256", truncate(ds.SHA256, 12))
 	}
 
 	applied := 0
+	var applyErrs []error
 	packErrors := make(map[string]string)
+	packApplied := make(map[string]int)
 	for _, ds := range datasets {
 		n, err := applyDataset(ctx, pool, b.FS, ds, signer, verified)
 		if err != nil {
 			// Record the failure against the pack (if any) so the
 			// admin page can surface it, but keep going — a single
 			// bad dataset shouldn't block unrelated packs.
+			applyErrs = append(applyErrs, fmt.Errorf("%s: %w", ds.File, err))
 			if ds.PackID != "" {
-				packErrors[ds.PackID] = err.Error()
+				if prev := packErrors[ds.PackID]; prev != "" {
+					packErrors[ds.PackID] = prev + "; " + err.Error()
+				} else {
+					packErrors[ds.PackID] = err.Error()
+				}
 			}
 			log.Error("apply failed", "dataset", ds.File, "err", err)
 			continue
 		}
 		applied += n
+		if ds.PackID != "" {
+			packApplied[ds.PackID] += n
+		}
 	}
 
-	if err := upsertPacks(ctx, pool, datasets, signer, merkle, packErrors); err != nil {
+	if err := upsertPacks(ctx, pool, datasets, signer, merkle, packErrors, packApplied); err != nil {
 		log.Warn("pack registry update failed", "err", err)
 	}
 
-	return applied, nil
+	return applied, errors.Join(applyErrs...)
 }
 
 // applyDataset dispatches to the dataset's plugin in a single transaction.
@@ -93,14 +103,14 @@ func applyDataset(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS, ds Datase
 		if verified {
 			log.Info("checksum updated, re-applying",
 				"dataset", ds.File,
-				"old", latest.checksum[:12],
-				"new", ds.SHA256[:12],
+				"old", truncate(latest.checksum, 12),
+				"new", truncate(ds.SHA256, 12),
 				"signer", signer)
 		} else {
 			log.Warn("checksum drift on unsigned bundle, re-applying",
 				"dataset", ds.File,
-				"old", latest.checksum[:12],
-				"new", ds.SHA256[:12])
+				"old", truncate(latest.checksum, 12),
+				"new", truncate(ds.SHA256, 12))
 		}
 	}
 
@@ -137,7 +147,7 @@ func applyDataset(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS, ds Datase
 // upsertPacks groups the BOD datasets by pack_id and upserts one row
 // per pack into muni_packs. Packs with empty pack_id (v1-schema BODs
 // or datasets that explicitly opt out) are skipped.
-func upsertPacks(ctx context.Context, pool *pgxpool.Pool, datasets []Dataset, signer, merkle string, packErrors map[string]string) error {
+func upsertPacks(ctx context.Context, pool *pgxpool.Pool, datasets []Dataset, signer, merkle string, packErrors map[string]string, packApplied map[string]int) error {
 	type packAgg struct {
 		kind      UnitKind
 		start     time.Time
@@ -193,10 +203,10 @@ func upsertPacks(ctx context.Context, pool *pgxpool.Pool, datasets []Dataset, si
 				total_rows    = EXCLUDED.total_rows,
 				signer_fp     = EXCLUDED.signer_fp,
 				bundle_merkle = EXCLUDED.bundle_merkle,
-				applied_at    = EXCLUDED.applied_at,
+				applied_at    = CASE WHEN $10 THEN now() ELSE muni_packs.applied_at END,
 				last_error    = EXCLUDED.last_error`,
 			id, string(p.kind), startArg, endArg,
-			p.count, p.totalRows, signer, merkle, errArg)
+			p.count, p.totalRows, signer, merkle, errArg, packApplied[id] > 0)
 		if err != nil {
 			return fmt.Errorf("upsert pack %s: %w", id, err)
 		}
@@ -220,7 +230,7 @@ func getColumnInfo(ctx context.Context, tx pgx.Tx, table string, columns []strin
 	rows, err := tx.Query(ctx,
 		`SELECT column_name, data_type, is_nullable
 		 FROM information_schema.columns
-		 WHERE table_name = $1`, table)
+		 WHERE table_schema = current_schema() AND table_name = $1`, table)
 	if err != nil {
 		return nil, err
 	}
@@ -252,6 +262,9 @@ func getColumnInfo(ctx context.Context, tx pgx.Tx, table string, columns []strin
 			ci.castType = "text"
 		}
 		info[name] = ci
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	// Tolerant reader: return info only for columns that exist in the

@@ -1,11 +1,5 @@
 package businesses
 
-import (
-	"encoding/json"
-	"os"
-	"sync"
-)
-
 // LMIAQuarterSource links a reporting quarter to its official Open Canada page
 // and direct XLSX spreadsheet download.
 type LMIAQuarterSource struct {
@@ -43,42 +37,9 @@ type LMIADataset struct {
 	Employers  []LMIAEmployer      `json:"employers"`
 }
 
-var (
-	lmiaCacheMu     sync.RWMutex
-	lmiaCachedPath  string
-	lmiaCachedMtime int64
-	lmiaCachedDoc   *LMIADataset
-)
+var lmiaCache cachedJSON[LMIADataset]
 
 // LoadLMIA reads static/businesses/lmia.json and caches it by file mtime.
 func LoadLMIA(path string) (*LMIADataset, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, err
-	}
-	mtime := info.ModTime().UnixNano()
-
-	lmiaCacheMu.RLock()
-	if lmiaCachedDoc != nil && lmiaCachedPath == path && lmiaCachedMtime == mtime {
-		doc := lmiaCachedDoc
-		lmiaCacheMu.RUnlock()
-		return doc, nil
-	}
-	lmiaCacheMu.RUnlock()
-
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var doc LMIADataset
-	if err := json.Unmarshal(b, &doc); err != nil {
-		return nil, err
-	}
-
-	lmiaCacheMu.Lock()
-	lmiaCachedPath = path
-	lmiaCachedMtime = mtime
-	lmiaCachedDoc = &doc
-	lmiaCacheMu.Unlock()
-	return &doc, nil
+	return lmiaCache.load(path, unmarshalJSON[LMIADataset])
 }

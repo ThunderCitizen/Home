@@ -48,9 +48,8 @@ func wardLayerGroups() []components.MapLayerGroup {
 }
 
 // matrixColSpan returns the total number of columns (2 fixed + councillors) as a string.
-// matrixColSpan returns the total column count (3 fixed + councillors) as a string.
 func matrixColSpan(numRows int) string {
-	return fmt.Sprintf("%d", numRows+3)
+	return fmt.Sprintf("%d", numRows+2)
 }
 
 // matrixDateColSpan returns the colspan for date rows (total - 1 for the leading td).

@@ -3,6 +3,7 @@ package pages
 import (
 	"fmt"
 	"html"
+	"net/url"
 	"strings"
 
 	"thundercitizen/internal/views"
@@ -31,6 +32,15 @@ templ minutesSourceFooter(latest string) {
 		}
 		<span class="source-footer-asof">last checked { minutesLastChecked }</span>
 	</p>
+}
+
+templ minutesPortalNotice() {
+	<aside class="minutes-portal-notice" role="note" aria-label="eScribe portal update">
+		<svg class="minutes-portal-notice-icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+		<p class="minutes-portal-notice-body">
+			<strong>Minutes delayed upstream:</strong> The City&rsquo;s <a href="https://pub-thunderbay.escribemeetings.com/?Year=2026&Expanded=City%20Council" target="_blank" rel="noopener">eScribe portal</a> hasn&rsquo;t posted new council minutes since August 2026. New meetings will appear here as soon as the City publishes them.
+		</p>
+	</aside>
 }
 
 // aiSummaryBannerTail assembles the link-bearing tail of the AI summary
@@ -88,6 +98,9 @@ templ Council(vm views.CouncilViewModel) {
 			AriaLabel: "Select council term",
 		})
 		@components.PageHeader(components.PageHeaderProps{Title: "Minutes"})
+		if vm.Filter.TermYear >= 2026 {
+			@minutesPortalNotice()
+		}
 		@components.HeroStats(components.HeroStatsProps{
 			Title:        "Minute Stats",
 			Footer:       minutesSourceFooter(vm.Stats.LatestMeetingDate),
@@ -178,6 +191,9 @@ templ meetingsSwapAnimation() {
 
 templ minutesSearchBar(vm views.CouncilViewModel) {
 	<div class="minutes-search-bar">
+		if vm.Filter.Term != "" {
+			<input type="hidden" name="term" value={ vm.Filter.Term }/>
+		}
 		<input
 			type="search"
 			name="q"
@@ -189,7 +205,7 @@ templ minutesSearchBar(vm views.CouncilViewModel) {
 			hx-swap="innerHTML"
 			hx-push-url="true"
 			hx-trigger="input changed delay:300ms, search"
-			hx-include="this"
+			hx-include="closest .minutes-search-bar"
 			hx-indicator="closest .minutes-search-bar"
 		/>
 		<nav class="meeting-filters" aria-label="Filter meetings">
@@ -282,14 +298,14 @@ templ meetingRow(m views.MeetingSummaryView) {
 }
 
 func councilPaginationURL(vm views.CouncilViewModel, page int) string {
-	url := fmt.Sprintf("/minutes?term=%d&page=%d", vm.Filter.TermYear, page)
+	u := fmt.Sprintf("/minutes?term=%d&page=%d", vm.Filter.TermYear, page)
 	if vm.Filter.RecordedVotes {
-		url += "&votes=1"
+		u += "&votes=1"
 	}
 	if vm.Filter.Query != "" {
-		url += "&q=" + vm.Filter.Query
+		u += "&q=" + url.QueryEscape(vm.Filter.Query)
 	}
-	return url
+	return u
 }
 
 func meetingFilterURL(vm views.CouncilViewModel, filter string) string {
@@ -393,15 +409,15 @@ templ motionSearchResult(m views.MotionSearchRow) {
 }
 
 func motionPaginationURL(vm views.MotionSearchViewModel, page int) string {
-	url := fmt.Sprintf("/minutes?page=%d", page)
+	u := fmt.Sprintf("/minutes?page=%d", page)
 	if vm.Filter.Query != "" {
-		url += "&q=" + vm.Filter.Query
+		u += "&q=" + url.QueryEscape(vm.Filter.Query)
 	}
 	if vm.Filter.Term != "" {
-		url += fmt.Sprintf("&term=%d", vm.Filter.TermYear)
+		u += fmt.Sprintf("&term=%d", vm.Filter.TermYear)
 	}
 	if vm.Filter.Result != "" {
-		url += "&result=" + vm.Filter.Result
+		u += "&result=" + url.QueryEscape(vm.Filter.Result)
 	}
-	return url
+	return u
 }

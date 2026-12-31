@@ -134,7 +134,7 @@ templ yearWindowScript() {
 
 		function updateArrows() {
 			if (prevBtn) prevBtn.disabled = (win.scrollLeft <= 0);
-			if (nextBtn) prevBtn && (nextBtn.disabled = (win.scrollLeft + win.clientWidth >= win.scrollWidth - 1));
+			if (nextBtn) nextBtn.disabled = (win.scrollLeft + win.clientWidth >= win.scrollWidth - 1);
 		}
 
 		function jumpWidth() {
@@ -223,7 +223,7 @@ templ tabKeyboardScript(targetID string) {
 				var tab = tablist.querySelector('[data-value="' + termVal + '"]');
 				if (tab && tab.id) {
 					p.setAttribute('aria-labelledby', tab.id);
-					tab.setAttribute('aria-controls', p.id || '');
+					if (p.id) tab.setAttribute('aria-controls', p.id);
 				}
 			}
 		}

@@ -8,16 +8,20 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"thundercitizen/internal/fetch"
 )
 
 const (
-	listURL = "https://represent.opennorth.ca/boundaries/thunder-bay-wards/?format=json"
-	outPath = "static/councillors/thunder-bay-wards.geojson"
+	representOrigin = "https://represent.opennorth.ca"
+	listURL         = representOrigin + "/boundaries/thunder-bay-wards/?format=json"
+	outPath         = "static/councillors/thunder-bay-wards.geojson"
+	maxResponseSize = 16 << 20 // 16 MiB
 )
 
 // API response types
@@ -57,9 +61,13 @@ func DiscoverSources(ctx context.Context) ([]fetch.Source, error) {
 	out := make([]fetch.Source, 0, len(list.Objects)+1)
 	out = append(out, fetch.Source{Label: "Ward list", URL: listURL})
 	for _, w := range list.Objects {
+		u, err := shapeURL(w.URL)
+		if err != nil {
+			return nil, fmt.Errorf("ward %s: %w", w.Name, err)
+		}
 		out = append(out, fetch.Source{
 			Label: "Ward shape: " + w.Name,
-			URL:   shapeURL(w.URL),
+			URL:   u,
 		})
 	}
 	return out, nil
@@ -120,7 +128,11 @@ func fetchList(ctx context.Context) (*boundaryList, error) {
 }
 
 func fetchShape(ctx context.Context, wardPath string) (json.RawMessage, error) {
-	body, err := httpGet(ctx, shapeURL(wardPath))
+	u, err := shapeURL(wardPath)
+	if err != nil {
+		return nil, err
+	}
+	body, err := httpGet(ctx, u)
 	if err != nil {
 		return nil, fmt.Errorf("fetching shape: %w", err)
 	}
@@ -131,13 +143,28 @@ func fetchShape(ctx context.Context, wardPath string) (json.RawMessage, error) {
 	return geometry, nil
 }
 
-func shapeURL(wardPath string) string {
-	return "https://represent.opennorth.ca" + wardPath + "simple_shape"
+func shapeURL(wardPath string) (string, error) {
+	if !strings.HasPrefix(wardPath, "/") || strings.HasPrefix(wardPath, "//") {
+		return "", fmt.Errorf("invalid ward path %q", wardPath)
+	}
+	base, err := url.Parse(representOrigin)
+	if err != nil {
+		return "", err
+	}
+	ref, err := url.Parse(wardPath + "simple_shape")
+	if err != nil {
+		return "", fmt.Errorf("invalid ward path %q: %w", wardPath, err)
+	}
+	resolved := base.ResolveReference(ref)
+	if resolved.Scheme != base.Scheme || resolved.Host != base.Host {
+		return "", fmt.Errorf("ward path %q escaped origin %s", wardPath, representOrigin)
+	}
+	return resolved.String(), nil
 }
 
-func httpGet(ctx context.Context, url string) ([]byte, error) {
+func httpGet(ctx context.Context, rawURL string) ([]byte, error) {
 	client := &http.Client{Timeout: 30 * time.Second}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -149,5 +176,12 @@ func httpGet(ctx context.Context, url string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	return io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxResponseSize {
+		return nil, fmt.Errorf("response exceeds %d bytes", maxResponseSize)
+	}
+	return data, nil
 }

@@ -13,6 +13,7 @@
   .biz-badge-jtm    { @include badge-light-hue(#d97706); }
   .biz-badge-rcip   { @include badge-light-hue(#14b8a6); }
   .biz-badge-lmia   { @include badge-light-hue(#818cf8); }
+  .biz-badge-closed { @include badge-light-hue(#dc2626); }
   .biz-badge-source { @include badge-light-hue(#4ade80); }
   .biz-badge-web    { @include badge-light-hue(#22d3ee); }
 
@@ -81,6 +82,7 @@
   .biz-badge-jtm    { @include badge-dark-hue(#facc15); }
   .biz-badge-rcip   { @include badge-dark-hue(#2dd4bf); }
   .biz-badge-lmia   { @include badge-dark-hue(#a5b4fc); }
+  .biz-badge-closed { @include badge-dark-hue(#f87171); }
   .biz-badge-source { @include badge-dark-hue(#4ade80); }
   .biz-badge-web    { @include badge-dark-hue(#22d3ee); }
 
@@ -1156,6 +1158,22 @@
     border-color: var(--accent);
     background: color-mix(in srgb, var(--accent) 10%, var(--pico-card-background-color));
   }
+
+  &.is-closed {
+    border-left-color: var(--status-error);
+    background: color-mix(in srgb, var(--status-error) 5%, var(--pico-card-background-color));
+
+    &:hover,
+    &:focus-visible {
+      border-color: var(--status-error);
+      background: color-mix(in srgb, var(--status-error) 9%, var(--pico-card-background-color));
+    }
+
+    .biz-card-name {
+      text-decoration: line-through;
+      text-decoration-color: color-mix(in srgb, var(--status-error) 55%, transparent);
+    }
+  }
 }
 
 .biz-card-head {
@@ -1235,11 +1253,21 @@ a.biz-pill {
 
 // Map control header bar — sits directly below the list and above the map
 #biz-directory .biz-map-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "map err";
   align-items: center;
-  justify-content: flex-start;
-  flex-wrap: wrap;
   gap: var(--space-2) var(--space-3);
+
+  .biz-view-bar { grid-area: map; }
+  .biz-locate-err { grid-area: err; }
+
+  @include respond-to('sm') {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "map"
+      "err";
+  }
 
   .selector-bar,
   .selector-bar-label,
@@ -1268,19 +1296,6 @@ a.biz-pill {
     margin-left: 0;
     padding: 0.2rem 0.85rem;
     gap: 0.4rem;
-  }
-
-  .biz-toggle-count {
-    display: inline-block;
-    min-width: 5ch;
-    text-align: right;
-    font-size: 0.55rem;
-    opacity: 0.72;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .biz-toggle-count--rcip {
-    min-width: 7ch;
   }
 
   @media (max-width: 560px) {
